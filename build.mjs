@@ -11,5 +11,5 @@ writeFileSync('dist/index.html', html);
 writeFileSync('yedang82.html', html);
 // claude.ai Artifact 용: 문서 골격 태그는 게시 시 자동으로 붙으므로 제거
 const art = html.replace(/<!doctype html>\s*<html[^>]*>\s*<head>\s*<meta charset="utf-8">\s*<meta name="viewport"[^>]*>/i, '').replace(/<\/head>\s*<body>/i, '').replace(/<\/body>\s*<\/html>\s*$/i, '');
-writeFileSync('dist/artifact.html', art);
+writeFileSync('dist/artifact.html', art.replace('<script>', '<script>window.__NO_ABO=1;</script><script>'));
 console.log('dist/index.html, yedang82.html', (html.length / 1024).toFixed(0) + ' KB');

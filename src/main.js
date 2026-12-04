@@ -87,6 +87,7 @@ let aboTotal = 0, aboDone = 0;
 function aboBadge() {
   const el = $('#aboBadge');
   if (!el) return;
+  if (window.__NO_ABO) { el.textContent = '실사 가구 모델 버전: thegreatcjpark.github.io/home'; return; }
   el.textContent = aboDone < aboTotal ? `실사 가구 모델 불러오는 중 ${aboDone}/${aboTotal}` : '가구 모델 © Amazon.com · ABO · CC BY 4.0';
 }
 
@@ -97,7 +98,7 @@ function buildItem(it) {
   const g = F[it.fn](args);
   g.userData.itemId = it.id;
   g.traverse((o) => { o.userData.itemId = it.id; });
-  if (it.abo && !s.proc) {
+  if (it.abo && !s.proc && !window.__NO_ABO) {
     aboTotal++; aboBadge();
     applyABO(g, it.abo).then((r) => {
       g.traverse((o) => { o.userData.itemId = it.id; });
@@ -433,7 +434,7 @@ function renderItemPanel() {
   const s = itemState(it);
   const fabricBtns = it.fabric ? `<h4>패브릭·가죽</h4><div class="swatches">${Object.entries(FABRICS).map(([k, f]) => `<button class="sw ${((s.fabric && typeof s.fabric === 'string') ? s.fabric : it.args?.fabric) === k ? 'on' : ''}" data-fab="${k}"><span class="chip" style="background:${f.color}"></span><b>${f.name}</b></button>`).join('')}</div>` : '';
   const fp = it.fp ? `${Math.round(it.fp[0] * 1000)} × ${Math.round(it.fp[1] * 1000)}mm` : '';
-  const modelBtns = it.abo ? `<h4>모델</h4><div class="seg"><button data-model="abo" class="${s.proc ? '' : 'on'}">실사 제품 모델 (ABO)</button><button data-model="proc" class="${s.proc ? 'on' : ''}">단순 모델 (색 변경 가능)</button></div>` : '';
+  const modelBtns = it.abo && !window.__NO_ABO ? `<h4>모델</h4><div class="seg"><button data-model="abo" class="${s.proc ? '' : 'on'}">실사 제품 모델 (ABO)</button><button data-model="proc" class="${s.proc ? 'on' : ''}">단순 모델 (색 변경 가능)</button></div>` : '';
   h(`<h3>${esc(it.name)}</h3><p class="hint">${fp}${it.exp && !state.exp[it.exp] ? ' · 현재 확장 상태에선 숨김' : ''}</p>
   <div class="seg"><button data-r="-90">⟲ 90°</button><button data-r="-15">⟲ 15°</button><button data-r="15">15° ⟳</button><button data-r="90">90° ⟳</button></div>
   <div class="seg"><button data-n="0,-100">↑</button><button data-n="0,100">↓</button><button data-n="100,0">←</button><button data-n="-100,0">→</button></div>
@@ -652,6 +653,7 @@ function loop(now) {
 
 // ── 시작
 buildAllFurniture();
+aboBadge();
 rebuildArch();
 applyTime();
 viewTo(VIEWS[0], true);
