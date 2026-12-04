@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { W, H, CEIL, ZONES, WALLS, PILLARS, zoneAt, zoneRoom, zoneExpanded } from './plan.js';
 import { M } from './mats.js';
+import { scaleBoxUV } from './furn.js';
 
 export const CX = W / 2000, CZ = H / 2000;
 // 원본 도면(mm) → 월드(m), 좌우반전
@@ -180,7 +181,9 @@ function buildWall(root, wd, exp, wallH, glass) {
 }
 
 function addBox(parent, w, h, d, mat, x, y, z, cast = true) {
-  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+  const g = new THREE.BoxGeometry(w, h, d);
+  scaleBoxUV(g, w, h, d);
+  const m = new THREE.Mesh(g, mat);
   m.position.set(x, y, z);
   m.castShadow = cast; m.receiveShadow = true;
   parent.add(m);

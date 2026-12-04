@@ -5,7 +5,7 @@ import { M } from './mats.js';
 import { rug as rugTex, artwork, bookSpines, srand, rnd } from './tex.js';
 
 // 박스 면마다 실제 치수(m)로 UV를 맞춰 결이 늘어나지 않게
-function scaleBoxUV(g, w, h, d) {
+export function scaleBoxUV(g, w, h, d) {
   const uv = g.attributes.uv;
   const dims = [[d, h], [d, h], [w, d], [w, d], [w, h], [w, h]];
   if (g.groups.length === 6) {
@@ -554,11 +554,11 @@ export function wardrobe({ w = 2.4, d = 0.6, h = 2.25, open = false, s = 2 } = {
       B(g, 0.1, 0.012, 0.02, M.brass, x0 + uw / 2 - 0.01, 0.25, d / 2 + 0.006);
       const rod = C(g, 0.012, 0.012, uw - 0.04, M.brass, x0 + uw / 2, 0, 0, 8);
       rod.rotation.z = Math.PI / 2; rod.position.y = 1.78;
-      const cols = ['#e6dccb', '#5d6a3a', '#2b3550', '#9a4a2c', '#cdbfa6', '#3a3a38', '#c4963a', '#f1efe9'];
+      const garmentMats = ['linen', 'olive', 'navy', 'rust', 'oat', 'charcoal', 'mustard', 'linen'].map((k) => M.fabric[k]);
       let x = x0 + 0.05;
       while (x < x0 + uw - 0.06) {
         const cw = 0.04 + rnd() * 0.03, ch = 0.7 + rnd() * 0.45;
-        const cm = new THREE.MeshPhysicalMaterial({ color: cols[Math.floor(rnd() * cols.length)], roughness: 0.95, sheen: 0.3 });
+        const cm = garmentMats[Math.floor(rnd() * garmentMats.length)];
         B(g, cw, ch, 0.44, cm, x, 1.76 - ch / 2, 0, 0.015);
         x += cw + 0.008;
       }

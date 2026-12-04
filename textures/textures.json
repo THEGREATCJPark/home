@@ -1,0 +1,172 @@
+{
+ "laminate_floor_02": {
+  "size": 1.7,
+  "tint": false,
+  "authors": [
+   "Dario Barresi",
+   "Charlotte Baglioni"
+  ],
+  "name": "Laminate Floor 02"
+ },
+ "laminate_floor_03": {
+  "size": 2.08,
+  "tint": false,
+  "authors": [
+   "Dario Barresi",
+   "Charlotte Baglioni"
+  ],
+  "name": "Laminate Floor 03"
+ },
+ "herringbone_parquet": {
+  "size": 3.4,
+  "tint": false,
+  "authors": [
+   "Jenelle van Heerden",
+   "Sergej Majboroda"
+  ],
+  "name": "Herringbone Parquet"
+ },
+ "wood_floor": {
+  "size": 1.7,
+  "tint": false,
+  "authors": [
+   "Dimitrios Savva"
+  ],
+  "name": "Wood Floor"
+ },
+ "rectangular_parquet": {
+  "size": 2.25,
+  "tint": false,
+  "authors": [
+   "Jenelle van Heerden",
+   "Sergej Majboroda"
+  ],
+  "name": "Rectangular Parquet"
+ },
+ "laminate_floor": {
+  "size": 2.0,
+  "tint": false,
+  "authors": [
+   "Dario Barresi",
+   "Dimitrios Savva"
+  ],
+  "name": "Laminate Floor"
+ },
+ "marble_01": {
+  "size": 1.5,
+  "tint": false,
+  "authors": [
+   "Rob Tuytel"
+  ],
+  "name": "Marble 01"
+ },
+ "floor_tiles_04": {
+  "size": 4.0,
+  "tint": false,
+  "authors": [
+   "Rob Tuytel"
+  ],
+  "name": "Floor Tiles 04"
+ },
+ "beige_wall_001": {
+  "size": 3.0,
+  "tint": true,
+  "authors": [
+   "Dimitrios Savva",
+   "Rico Cilliers"
+  ],
+  "name": "Beige Wall 001"
+ },
+ "white_plaster_02": {
+  "size": 1.0,
+  "tint": true,
+  "authors": [
+   "Rob Tuytel"
+  ],
+  "name": "White Plaster 02"
+ },
+ "rough_linen": {
+  "size": 0.271,
+  "tint": true,
+  "authors": [
+   "colormass",
+   "Rico Cilliers"
+  ],
+  "name": "Rough Linen"
+ },
+ "hessian_230": {
+  "size": 0.269,
+  "tint": true,
+  "authors": [
+   "colormass",
+   "Rico Cilliers"
+  ],
+  "name": "Hessian 230"
+ },
+ "walnut_veneer_02": {
+  "size": 1.0,
+  "tint": false,
+  "authors": [
+   "Jenelle van Heerden"
+  ],
+  "name": "Walnut Veneer 02"
+ },
+ "oak_veneer_01": {
+  "size": 1.83,
+  "tint": false,
+  "authors": [
+   "Jenelle van Heerden"
+  ],
+  "name": "Oak Veneer 01"
+ },
+ "teak_veneer": {
+  "size": 1.0,
+  "tint": false,
+  "authors": [
+   "Jenelle van Heerden"
+  ],
+  "name": "Teak Veneer"
+ },
+ "white_oak_veneer": {
+  "size": 0.5,
+  "tint": false,
+  "authors": [
+   "Jenelle van Heerden"
+  ],
+  "name": "White Oak Veneer"
+ },
+ "smoked_walnut_veneer": {
+  "size": 1.0,
+  "tint": false,
+  "authors": [
+   "Jenelle van Heerden"
+  ],
+  "name": "Smoked Walnut Veneer"
+ },
+ "velour_velvet": {
+  "size": 0.284,
+  "tint": true,
+  "authors": [
+   "colormass",
+   "Rico Cilliers"
+  ],
+  "name": "Velour Velvet"
+ },
+ "brown_leather": {
+  "size": 0.4,
+  "tint": false,
+  "authors": [
+   "Rob Tuytel"
+  ],
+  "name": "Brown Leather"
+ },
+ "ribbed_corduroy": {
+  "size": 0.266,
+  "tint": true,
+  "authors": [
+   "colormass",
+   "Rico Cilliers"
+  ],
+  "name": "Ribbed Corduroy"
+ }
+}

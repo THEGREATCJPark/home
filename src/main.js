@@ -7,7 +7,8 @@ import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js';
 import { EXP_KEYS, EXP_AFTER, EXP_BEFORE, CEIL } from './plan.js';
-import { M, initShared, FLOORS, WALLS as WALL_MATS, FILMS, CABINETS, FABRICS, applyFloor, applyWall, applyFilm } from './mats.js';
+import { M, initShared, FLOORS, WALLS as WALL_MATS, FILMS, CABINETS, FABRICS, applyFloor, applyWall, applyFilm, texEvents } from './mats.js';
+import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js';
 import { buildArch, toW, toPlan } from './arch.js';
 import * as F from './furn.js';
 import { ITEMS, APPLIANCES, VIEWS } from './layout.js';
@@ -16,15 +17,15 @@ import { applyABO } from './abo.js';
 import { WebGLPathTracer, GradientEquirectTexture } from 'three-gpu-pathtracer';
 
 const $ = (s) => document.querySelector(s);
-const STORE = 'yedang82-interior-v4';
+const STORE = 'yedang82-interior-v5';
 const isMobile = matchMedia('(max-width: 820px)').matches || /Mobi|Android/i.test(navigator.userAgent);
 
 // ── 상태
 const DEFAULT_MATS = {
-  floor: 'oak_honey', door: 'walnut', base: 'walnut', cabinet: 'cream',
+  floor: 'herring', door: 'walnut', base: 'walnut', cabinet: 'cream',
   wall: { living: 'linen_cream', kitchen: 'silk_butter', master: 'floral', music: 'silk_sage', studio: 'felt_olive', closet: 'linen_oat', entry: 'lime_white' },
 };
-let state = { exp: { ...EXP_AFTER }, mats: structuredClone(DEFAULT_MATS), items: {}, time: 'golden', cutaway: false, quality: !isMobile };
+let state = { exp: { ...EXP_AFTER }, mats: structuredClone(DEFAULT_MATS), items: {}, time: 'golden', cutaway: false, quality: !isMobile, decor: false };
 try {
   const saved = JSON.parse(localStorage.getItem(STORE) || 'null');
   if (saved) state = { ...state, ...saved, mats: { ...state.mats, ...saved.mats, wall: { ...state.mats.wall, ...(saved.mats?.wall || {}) } } };
@@ -63,14 +64,15 @@ sun.shadow.bias = -0.0003; sun.shadow.normalBias = 0.025; sun.shadow.radius = 4;
 scene.add(sun, sun.target);
 
 initShared();
+texEvents.addEventListener('load', () => { ptDirty = true; });
 
 function applyMats() {
   const m = state.mats;
   applyFloor(M.floor, m.floor);
   for (const r of Object.keys(M.wall)) applyWall(M.wall[r], m.wall[r] || 'silk_ivory');
-  applyFilm(M.door, FILMS.find((f) => f.id === m.door));
+  applyFilm(M.door, FILMS.find((f) => f.id === m.door), true);
   applyFilm(M.base, FILMS.find((f) => f.id === m.base));
-  applyFilm(M.cabinet, CABINETS.find((f) => f.id === m.cabinet));
+  applyFilm(M.cabinet, CABINETS.find((f) => f.id === m.cabinet), true);
   M.cabinet.roughness = 0.55;
 }
 applyMats();
@@ -122,7 +124,7 @@ function placeItem(it) {
   if (it.stackOn) { const t = ITEMS.find((x) => x.id === it.stackOn); elev = (itemState(t).elev || 0) + (t.topH || 0); }
   g.position.set(p.x, elev, p.y);
   g.rotation.y = -s.rot;
-  const hidden = s.hidden || (it.exp && !state.exp[it.exp]) || (it.ceiling && !showAC && !interior);
+  const hidden = s.hidden || (it.exp && !state.exp[it.exp]) || (it.ceiling && !showAC && !interior) || (it.decor && !state.decor && !s.shown);
   g.visible = !hidden;
 }
 
@@ -154,13 +156,23 @@ function rebuildArch() {
 }
 
 let interior = false;
+const hdr = {};
+if (!window.__NO_ABO) {
+  const hl = new HDRLoader();
+  for (const [k, f] of [['day', 'canary_wharf'], ['golden', 'kloppenheim_06_puresky']]) {
+    hl.load('env/' + f + '.hdr', (t) => { t.mapping = THREE.EquirectangularReflectionMapping; hdr[k] = t; updateCeilings(true); ptDirty = true; }, undefined, () => {});
+  }
+}
 function updateCeilings(force) {
   const inside = camera.position.y < CEIL / 1000 - 0.05 && !state.cutaway;
   if (inside === interior && !force) return;
   interior = inside;
   if (arch) arch.ceilings.visible = inside;
   for (const c of arch?.ceilings.children || []) c.castShadow = inside;
-  scene.background.set(inside ? '#d9d2c4' : '#e8e2d6');
+  // 실내에서는 창밖으로 실사 하늘(HDRI)이 보이게
+  const sky = inside && hdr[state.time];
+  if (sky) { scene.background = sky; scene.backgroundIntensity = state.time === 'day' ? 0.85 : 0.6; }
+  else { scene.background = new THREE.Color(inside ? (state.time === 'night' ? '#141826' : '#d9d2c4') : '#e8e2d6'); scene.backgroundIntensity = 1; }
   for (const it of ITEMS) if (it.ceiling && itemObjs.has(it.id)) placeItem(it);
 }
 
@@ -181,6 +193,7 @@ function applyTime() {
   M.shade.emissiveIntensity = 0.25 + t.lamps * 1.4;
   M.bulb.emissiveIntensity = 0.5 + t.lamps * 3;
   furn.traverse((o) => { if (o.isPointLight && o.userData.lamp) o.intensity = o.userData.base * t.lamps * 6; });
+  if (arch) updateCeilings(true);
   ptDirty = true;
 }
 
@@ -345,6 +358,7 @@ function renderViewPanel() {
   <h3>보기 옵션</h3>
   <label class="row"><input type="checkbox" id="optCut" ${state.cutaway ? 'checked' : ''}> 벽 낮추기 (컷어웨이)</label>
   <label class="row"><input type="checkbox" id="optAC" ${showAC ? 'checked' : ''}> 전체 보기에서도 천장 에어컨 표시</label>
+  <label class="row"><input type="checkbox" id="optDecor" ${state.decor ? 'checked' : ''}> 러그·화분·액자 등 장식품 보이기</label>
   <label class="row"><input type="checkbox" id="optQ" ${state.quality ? 'checked' : ''}> 고품질(앰비언트 오클루전)</label>
   <p class="hint">한 손가락 회전 · 두 손가락 확대/이동. 가구를 탭하면 선택되고, 선택한 가구를 끌면 옮겨집니다.</p>`);
   body.querySelectorAll('[data-v]').forEach((b) => b.onclick = () => viewTo(VIEWS.find((v) => v.id === b.dataset.v)));
@@ -352,6 +366,7 @@ function renderViewPanel() {
   $('#optCut').onchange = (e) => { state.cutaway = e.target.checked; save(); rebuildArch(); };
   $('#optAC').onchange = (e) => { showAC = e.target.checked; for (const it of ITEMS) placeItem(it); ptDirty = true; };
   $('#optQ').onchange = (e) => { state.quality = e.target.checked; save(); };
+  $('#optDecor').onchange = (e) => { state.decor = e.target.checked; save(); for (const it of ITEMS) placeItem(it); ptDirty = true; if (planOpen) renderPlan(); };
 }
 
 function renderExpPanel() {
@@ -386,7 +401,7 @@ function renderMatPanel() {
   }
   h(`<h3>소재 바꾸기</h3><div class="seg">${Object.entries(tabs).map(([k, n]) => `<button data-mt="${k}" class="${matTab === k ? 'on' : ''}">${n}</button>`).join('')}</div>${inner}
   <button class="ghost" id="matReset">기본 소재로</button>
-  <p class="hint">색·무늬는 절차적으로 만든 근사 미리보기입니다. 실제 시공 전에는 실물 샘플로 확인하세요.</p>`);
+  <p class="hint">바닥·벽지 질감·무늬목·패브릭은 Poly Haven의 실사 PBR 스캔 텍스처(CC0)를 실측 크기로 입혔습니다. 색은 근사치이니 시공 전 실물 샘플로 확인하세요.</p>`);
   body.querySelectorAll('[data-mt]').forEach((b) => b.onclick = () => { matTab = b.dataset.mt; renderMatPanel(); });
   body.querySelectorAll('[data-room]').forEach((b) => b.onclick = () => { wallRoom = b.dataset.room; renderMatPanel(); });
   body.querySelectorAll('.sw').forEach((b) => b.onclick = () => {
@@ -403,14 +418,14 @@ const SW_COLORS = {
   oak_honey: '#b98552', oak_natural: '#c9a77c', oak_greige: '#a99a86', teak: '#8e5a35', walnut: '#5c3f2b', wide_smoke: '#8a6d52', tile_sand: '#d6c9b3', terrazzo: '#ddd3c4',
 };
 function swatchStyle(cat, it) {
-  if (cat === 'floor') return `background:repeating-linear-gradient(90deg, ${SW_COLORS[it.id]} 0 9px, rgba(0,0,0,.18) 9px 10px)`;
+  if (cat === 'floor') return `background:repeating-linear-gradient(90deg, ${it.sw} 0 9px, rgba(0,0,0,.18) 9px 10px)`;
   if (cat === 'wall') {
-    const c = { silk_ivory: '#efe7d8', silk_butter: '#f0e0b8', silk_warmgray: '#d4cbbd', silk_sage: '#b9c0a1', linen_cream: '#eadfc8', linen_oat: '#d9c9ab', floral: '#ede2c9', stripe: '#efe5cf', lime_white: '#ece5d8', lime_terra: '#c98a69', paint_olive: '#6f7552', paint_blue: '#8c9ea6', felt_olive: '#5b6046', felt_charcoal: '#4a4744', felt_oat: '#b9ab90' }[it.id];
+    const c = it.color;
     if (it.id === 'floral') return `background:radial-gradient(circle at 30% 30%, #c07a62 0 3px, transparent 4px), radial-gradient(circle at 70% 70%, #7c8a5a 0 2px, transparent 3px), ${c}`;
     if (it.id === 'stripe') return `background:repeating-linear-gradient(90deg, #b9a77f 0 4px, ${c} 4px 12px)`;
     return `background:${c}`;
   }
-  if (it.veneer) return `background:repeating-linear-gradient(90deg, hsl(${it.veneer[0]},${it.veneer[1]}%,${it.veneer[2]}%) 0 3px, hsl(${it.veneer[0]},${it.veneer[1]}%,${it.veneer[2] - 6}%) 3px 5px)`;
+  if (it.ph) { const c = { walnut_veneer_02: '#7a5338', smoked_walnut_veneer: '#4f3a2b', oak_veneer_01: '#b48c5c', white_oak_veneer: '#cdb38c', teak_veneer: '#9c6b3c' }[it.ph]; return `background:repeating-linear-gradient(90deg, ${c} 0 3px, rgba(0,0,0,.12) 3px 5px)`; }
   return `background:${it.color}`;
 }
 
@@ -440,7 +455,7 @@ function renderItemPanel() {
   <div class="seg"><button data-n="0,-100">↑</button><button data-n="0,100">↓</button><button data-n="100,0">←</button><button data-n="-100,0">→</button></div>
   ${modelBtns}
   ${fabricBtns}
-  <div class="seg"><button id="itHide">${s.hidden ? '다시 보이기' : '숨기기'}</button><button id="itReset">이 가구 원위치</button><button id="itDone">선택 해제</button></div>`);
+  <div class="seg"><button id="itHide">${(s.hidden || (it.decor && !state.decor && !s.shown)) ? '보이기' : '숨기기'}</button><button id="itReset">이 가구 원위치</button><button id="itDone">선택 해제</button></div>`);
   body.querySelectorAll('[data-r]').forEach((b) => b.onclick = () => setItem(it.id, { rot: (itemState(it).rot) + (+b.dataset.r) * Math.PI / 180 * -1 }));
   body.querySelectorAll('[data-n]').forEach((b) => b.onclick = () => { const [dx, dy] = b.dataset.n.split(',').map(Number); const c = itemState(it); setItem(it.id, { x: c.x + dx, y: c.y + dy }); });
   body.querySelectorAll('[data-fab]').forEach((b) => b.onclick = () => {
@@ -453,7 +468,11 @@ function renderItemPanel() {
     const old = itemObjs.get(it.id); furn.remove(old);
     const g = buildItem(it); itemObjs.set(it.id, g); furn.add(g); placeItem(it); applyTime(); select(it.id);
   });
-  $('#itHide').onclick = () => { setItem(it.id, { hidden: !s.hidden }); renderItemPanel(); };
+  $('#itHide').onclick = () => {
+    if (it.decor && !state.decor) setItem(it.id, { shown: !s.shown, hidden: false });
+    else setItem(it.id, { hidden: !s.hidden });
+    renderItemPanel();
+  };
   $('#itReset').onclick = () => { delete state.items[it.id]; save(); const old = itemObjs.get(it.id); furn.remove(old); const g = buildItem(it); itemObjs.set(it.id, g); furn.add(g); placeItem(it); applyTime(); select(it.id); };
   $('#itDone').onclick = () => select(null);
 }
@@ -538,8 +557,8 @@ async function startPT() {
     for (const it of ITEMS) { const g = itemObjs.get(it.id); g.traverse((o) => { if (o.userData.glass) o.visible = false; }); }
     if (selBox) selBox.visible = false;
     M.ceiling.side = interior ? THREE.DoubleSide : THREE.FrontSide;
-    scene.environment = pt._sky;
-    scene.environmentIntensity = state.time === 'night' ? 0.15 : 0.9;
+    scene.environment = hdr[state.time] || pt._sky;
+    scene.environmentIntensity = state.time === 'night' ? 0.15 : hdr[state.time] ? 0.8 : 0.9;
     pt.setScene(scene, camera);
     ptDirty = false;
     statusEl.textContent = '렌더링 중…';
@@ -615,7 +634,7 @@ function renderPlan() {
   const items = ITEMS.map((it) => {
     const s = itemState(it);
     const g = itemObjs.get(it.id);
-    return { ...s, fp: it.fp, flat: it.flat, ceiling: it.ceiling, visible: !!g && !(s.hidden || (it.exp && !state.exp[it.exp])), sel: it.id === selected };
+    return { ...s, fp: it.fp, flat: it.flat, ceiling: it.ceiling, visible: !!g && !(s.hidden || (it.exp && !state.exp[it.exp]) || (it.decor && !state.decor && !s.shown)), sel: it.id === selected };
   });
   drawPlan(planCv, state.exp, items, { bottomPad: 0 });
 }

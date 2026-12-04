@@ -1,41 +1,82 @@
 // 소재 카탈로그와 공유 머티리얼
+// 바닥·벽·무늬목·패브릭은 Poly Haven(CC0) 실사 PBR 텍스처(색·노멀·거칠기, 실측 스케일)를 쓴다.
+// 벽·패브릭 텍스처는 무채색 디테일 맵이라 카탈로그 색으로 정확히 물들일 수 있다.
 import * as THREE from 'three';
-import { woodFloor, tileFloor, wallpaper, veneer, weave } from './tex.js';
+import { woodFloor, tileFloor, wallpaper, weave } from './tex.js';
+
+const TEX_BASE = 'textures/';
+// 텍스처 한 장이 덮는 실제 크기(m)
+const PH = {
+  laminate_floor_02: 1.7, laminate_floor_03: 2.08, herringbone_parquet: 3.4, wood_floor: 1.7, rectangular_parquet: 2.25,
+  laminate_floor: 2.0, marble_01: 1.5, floor_tiles_04: 4.0, beige_wall_001: 3.0, white_plaster_02: 1.0,
+  rough_linen: 0.271, hessian_230: 0.268, walnut_veneer_02: 1.0, oak_veneer_01: 1.83, teak_veneer: 1.0,
+  white_oak_veneer: 0.5, smoked_walnut_veneer: 1.0, velour_velvet: 0.28, brown_leather: 0.4, ribbed_corduroy: 0.267,
+};
+// 디테일 맵 평균 밝기(232/255)만큼 색을 보정
+const DETAIL_GAIN = 255 / 232;
+
+export const texEvents = new EventTarget();
+const loader = new THREE.TextureLoader();
+const texCache = new Map();
+function tex(url, srgb) {
+  if (!texCache.has(url)) {
+    texCache.set(url, new Promise((res) => loader.load(url, (t) => {
+      t.wrapS = t.wrapT = THREE.RepeatWrapping;
+      t.anisotropy = 16;
+      if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+      res(t);
+    }, undefined, () => res(null))));
+  }
+  return texCache.get(url);
+}
+export function ph(id) {
+  return Promise.all([tex(TEX_BASE + id + '_d.webp', true), tex(TEX_BASE + id + '_n.webp'), tex(TEX_BASE + id + '_r.webp')])
+    .then(([map, normalMap, roughnessMap]) => {
+      for (const t of [map, normalMap, roughnessMap]) if (t) t.repeat.set(1 / PH[id], 1 / PH[id]);
+      return { map, normalMap, roughnessMap };
+    });
+}
+function done(mat) { mat.needsUpdate = true; texEvents.dispatchEvent(new Event('load')); }
 
 export const FLOORS = [
-  { id: 'oak_honey', cat: '강마루', name: '허니 오크', gen: () => woodFloor({ base: [32, 48, 52], s: 4 }) },
-  { id: 'oak_natural', cat: '강마루', name: '내추럴 오크', gen: () => woodFloor({ base: [34, 38, 62], s: 8, darkness: 0.8 }) },
-  { id: 'oak_greige', cat: '강마루', name: '그레이지 오크', gen: () => woodFloor({ base: [32, 14, 60], vary: 5, s: 12, darkness: 0.7 }) },
-  { id: 'teak', cat: '원목마루', name: '빈티지 티크', gen: () => woodFloor({ base: [24, 50, 38], s: 15, plankW: 150, plankL: 900 }) },
-  { id: 'walnut', cat: '원목마루', name: '아메리칸 월넛', gen: () => woodFloor({ base: [22, 34, 28], s: 19, darkness: 1.2 }) },
-  { id: 'wide_smoke', cat: '원목마루', name: '와이드 스모크 오크', gen: () => woodFloor({ base: [28, 26, 44], s: 23, plankW: 240, plankL: 1800, size: 1.44, figure: 0.6 }) },
-  { id: 'tile_sand', cat: '타일', name: '샌드 베이지 600각', gen: () => tileFloor({ color: [38, 22, 78], tile: 600 }) },
-  { id: 'terrazzo', cat: '타일', name: '웜 테라조', gen: () => tileFloor({ color: [36, 20, 84], tile: 600, terrazzo: true, joint: '#d6cfc3' }) },
+  { id: 'herring', cat: '원목마루', name: '헤링본 파케이', ph: 'herringbone_parquet', sw: '#a8703f' },
+  { id: 'rect_parquet', cat: '원목마루', name: '빈티지 블록 파케이', ph: 'rectangular_parquet', sw: '#8a6332' },
+  { id: 'wide_plank', cat: '원목마루', name: '와이드 플랭크 브라운', ph: 'wood_floor', sw: '#6e4a2c' },
+  { id: 'oak_light', cat: '강마루', name: '내추럴 라이트 오크', ph: 'laminate_floor_02', sw: '#b99a74' },
+  { id: 'oak_honey2', cat: '강마루', name: '허니 오크', ph: 'laminate_floor_03', sw: '#b47b42' },
+  { id: 'oak_mid', cat: '강마루', name: '미디엄 오크', ph: 'laminate_floor', sw: '#9a7240' },
+  { id: 'marble', cat: '타일', name: '베이지 스톤 600각', ph: 'marble_01', sw: '#d6c6a2' },
+  { id: 'sandstone', cat: '타일', name: '샌드스톤 대형 타일', ph: 'floor_tiles_04', sw: '#d9b98a' },
+  { id: 'walnut', cat: '절차적', name: '아메리칸 월넛', gen: () => woodFloor({ base: [22, 34, 28], s: 19, darkness: 1.2 }), sw: '#5c3f2b' },
+  { id: 'oak_greige', cat: '절차적', name: '그레이지 오크', gen: () => woodFloor({ base: [32, 14, 60], vary: 5, s: 12, darkness: 0.7 }), sw: '#a99a86' },
 ];
 
+// base: 실사 디테일 맵 · color: 벽지 색 · pattern: 무늬 벽지(색 맵은 절차적, 질감은 실사)
 export const WALLS = [
-  { id: 'silk_ivory', cat: '실크', name: '아이보리', gen: () => wallpaper({ kind: 'silk', color: '#efe7d8' }) },
-  { id: 'silk_butter', cat: '실크', name: '버터 크림', gen: () => wallpaper({ kind: 'silk', color: '#f0e0b8' }) },
-  { id: 'silk_warmgray', cat: '실크', name: '웜 그레이', gen: () => wallpaper({ kind: 'silk', color: '#d4cbbd' }) },
-  { id: 'silk_sage', cat: '실크', name: '세이지 그린', gen: () => wallpaper({ kind: 'silk', color: '#b9c0a1' }) },
-  { id: 'linen_cream', cat: '합지', name: '크림 리넨', gen: () => wallpaper({ kind: 'linen', color: '#eadfc8' }) },
-  { id: 'linen_oat', cat: '합지', name: '오트밀', gen: () => wallpaper({ kind: 'linen', color: '#d9c9ab' }) },
-  { id: 'floral', cat: '합지', name: '빈티지 잔꽃', gen: () => wallpaper({ kind: 'floral', color: '#ede2c9', accent: ['#c07a62', '#d9b25c', '#7c8a5a'] }) },
-  { id: 'stripe', cat: '합지', name: '크림 스트라이프', gen: () => wallpaper({ kind: 'stripe', color: '#efe5cf', accent: '#b9a77f' }) },
-  { id: 'lime_white', cat: '도장', name: '라임워시 화이트', gen: () => wallpaper({ kind: 'lime', color: '#ece5d8', size: 1.6 }) },
-  { id: 'lime_terra', cat: '도장', name: '테라코타 라임워시', gen: () => wallpaper({ kind: 'lime', color: '#c98a69', size: 1.6 }) },
-  { id: 'paint_olive', cat: '도장', name: '딥 올리브', gen: () => wallpaper({ kind: 'paint', color: '#6f7552', size: 1.2 }) },
-  { id: 'paint_blue', cat: '도장', name: '더스티 블루', gen: () => wallpaper({ kind: 'paint', color: '#8c9ea6', size: 1.2 }) },
-  { id: 'felt_olive', cat: '흡음', name: '올리브 흡음 패브릭', gen: () => wallpaper({ kind: 'linen', color: '#5b6046', size: 0.4 }) },
-  { id: 'felt_charcoal', cat: '흡음', name: '차콜 흡음 패브릭', gen: () => wallpaper({ kind: 'linen', color: '#4a4744', size: 0.4 }) },
-  { id: 'felt_oat', cat: '흡음', name: '오트 흡음 패브릭', gen: () => wallpaper({ kind: 'linen', color: '#b9ab90', size: 0.4 }) },
+  { id: 'silk_ivory', cat: '실크', name: '아이보리', base: 'beige_wall_001', color: '#efe7d8', rough: 0.75 },
+  { id: 'silk_butter', cat: '실크', name: '버터 크림', base: 'beige_wall_001', color: '#f0e0b8', rough: 0.75 },
+  { id: 'silk_warmgray', cat: '실크', name: '웜 그레이', base: 'beige_wall_001', color: '#d4cbbd', rough: 0.75 },
+  { id: 'silk_sage', cat: '실크', name: '세이지 그린', base: 'beige_wall_001', color: '#b9c0a1', rough: 0.75 },
+  { id: 'linen_cream', cat: '합지', name: '크림 리넨', base: 'rough_linen', color: '#eadfc8', rough: 1 },
+  { id: 'linen_oat', cat: '합지', name: '오트밀', base: 'rough_linen', color: '#d9c9ab', rough: 1 },
+  { id: 'floral', cat: '합지', name: '빈티지 잔꽃', base: 'rough_linen', color: '#ede2c9', pattern: () => wallpaper({ kind: 'floral', color: '#ede2c9', accent: ['#c07a62', '#d9b25c', '#7c8a5a'] }), rough: 1 },
+  { id: 'stripe', cat: '합지', name: '크림 스트라이프', base: 'rough_linen', color: '#efe5cf', pattern: () => wallpaper({ kind: 'stripe', color: '#efe5cf', accent: '#b9a77f' }), rough: 1 },
+  { id: 'lime_white', cat: '도장', name: '라임워시 화이트', base: 'white_plaster_02', color: '#ece5d8', rough: 0.95 },
+  { id: 'lime_terra', cat: '도장', name: '테라코타 라임워시', base: 'white_plaster_02', color: '#c98a69', rough: 0.95 },
+  { id: 'paint_olive', cat: '도장', name: '딥 올리브', base: 'white_plaster_02', color: '#6f7552', rough: 0.9 },
+  { id: 'paint_blue', cat: '도장', name: '더스티 블루', base: 'white_plaster_02', color: '#8c9ea6', rough: 0.9 },
+  { id: 'felt_olive', cat: '흡음', name: '올리브 흡음 패브릭', base: 'hessian_230', color: '#5b6046', rough: 1 },
+  { id: 'felt_charcoal', cat: '흡음', name: '차콜 흡음 패브릭', base: 'hessian_230', color: '#4a4744', rough: 1 },
+  { id: 'felt_oat', cat: '흡음', name: '오트 흡음 패브릭', base: 'hessian_230', color: '#b9ab90', rough: 1 },
 ];
 
 // 문·걸레받이·몰딩 필름
 export const FILMS = [
-  { id: 'walnut', cat: '우드', name: '월넛', color: '#ffffff', veneer: [22, 38, 30] },
-  { id: 'oak', cat: '우드', name: '오크', color: '#ffffff', veneer: [32, 40, 55] },
-  { id: 'teak', cat: '우드', name: '티크', color: '#ffffff', veneer: [24, 48, 38] },
+  { id: 'walnut', cat: '우드', name: '월넛', color: '#b8977f', ph: 'walnut_veneer_02' },
+  { id: 'smoked', cat: '우드', name: '스모크 월넛', color: '#ffffff', ph: 'smoked_walnut_veneer' },
+  { id: 'oak', cat: '우드', name: '오크', color: '#ffffff', ph: 'oak_veneer_01' },
+  { id: 'whiteoak', cat: '우드', name: '화이트 오크', color: '#ffffff', ph: 'white_oak_veneer' },
+  { id: 'teak', cat: '우드', name: '티크', color: '#ffffff', ph: 'teak_veneer' },
   { id: 'cream', cat: '단색', name: '크림', color: '#e9e0cc' },
   { id: 'white', cat: '단색', name: '화이트', color: '#f2f0ea' },
   { id: 'green', cat: '단색', name: '딥 그린', color: '#3f4a3a' },
@@ -45,85 +86,112 @@ export const FILMS = [
 export const CABINETS = [
   { id: 'cream', name: '크림 무광', color: '#e6dcc5' },
   { id: 'sage', name: '세이지', color: '#9ba58a' },
-  { id: 'walnut', name: '월넛', color: '#ffffff', veneer: [22, 38, 30] },
+  { id: 'walnut', name: '월넛', color: '#b8977f', ph: 'walnut_veneer_02' },
+  { id: 'whiteoak', name: '화이트 오크', color: '#ffffff', ph: 'white_oak_veneer' },
   { id: 'navy', name: '네이비', color: '#2f3b4c' },
   { id: 'white', name: '화이트', color: '#f1efe9' },
 ];
 
 export const FABRICS = {
-  olive: { name: '올리브 벨벳', color: '#5d6a3a', sheen: 0.8 },
-  rust: { name: '러스트 벨벳', color: '#9a4a2c', sheen: 0.8 },
-  mustard: { name: '머스타드', color: '#c4963a', sheen: 0.5 },
-  linen: { name: '내추럴 리넨', color: '#e6dccb', sheen: 0.2 },
-  oat: { name: '오트밀 부클', color: '#cdbfa6', sheen: 0.3 },
-  navy: { name: '네이비 벨벳', color: '#2b3550', sheen: 0.8 },
-  charcoal: { name: '차콜 펠트', color: '#3d3b39', sheen: 0.2 },
-  cognac: { name: '코냑 가죽', color: '#8d4a22', leather: true },
-  brown: { name: '다크 브라운 가죽', color: '#4a2c1a', leather: true },
+  olive: { name: '올리브 벨벳', color: '#5d6a3a', base: 'velour_velvet', sheen: 0.9 },
+  rust: { name: '러스트 벨벳', color: '#9a4a2c', base: 'velour_velvet', sheen: 0.9 },
+  mustard: { name: '머스타드 코듀로이', color: '#c4963a', base: 'ribbed_corduroy', sheen: 0.5 },
+  linen: { name: '내추럴 리넨', color: '#e6dccb', base: 'rough_linen', sheen: 0.2 },
+  oat: { name: '오트밀 리넨', color: '#cdbfa6', base: 'rough_linen', sheen: 0.3 },
+  navy: { name: '네이비 벨벳', color: '#2b3550', base: 'velour_velvet', sheen: 0.9 },
+  charcoal: { name: '차콜 펠트', color: '#3d3b39', base: 'hessian_230', sheen: 0.2 },
+  cognac: { name: '코냑 가죽', color: '#ffffff', base: 'brown_leather', leather: true },
+  brown: { name: '다크 브라운 가죽', color: '#6b5a50', base: 'brown_leather', leather: true },
 };
 
 const cache = new Map();
 function once(key, fn) { if (!cache.has(key)) cache.set(key, fn()); return cache.get(key); }
-
-export function floorTex(id) { return once('f:' + id, () => FLOORS.find((f) => f.id === id).gen()); }
-export function wallTex(id) { return once('w:' + id, () => WALLS.find((f) => f.id === id).gen()); }
-export function veneerTex(base) { return once('v:' + base.join(','), () => veneer({ base })); }
 export function weaveTex() { return once('weave', () => weave({})); }
+function setRepeat(t, size) { if (t) t.repeat.set(1 / size, 1 / size); }
 
-// 월드 좌표 UV(m) 기준이므로 반복 = 1/타일크기
-function setRepeat(t, size) { if (t) { t.repeat.set(1 / size, 1 / size); } }
-
+let floorToken = 0;
 export function applyFloor(mat, id) {
-  const t = floorTex(id);
-  for (const k of ['map', 'normalMap', 'roughnessMap']) { mat[k] = t[k]; setRepeat(t[k], t.size); }
-  mat.roughness = 1; mat.color.set('#ffffff');
-  mat.normalScale.set(0.6, 0.6);
-  mat.needsUpdate = true;
+  const f = FLOORS.find((x) => x.id === id) || FLOORS[0];
+  const tk = ++floorToken;
+  if (f.gen) {
+    const t = once('f:' + f.id, f.gen);
+    for (const k of ['map', 'normalMap', 'roughnessMap']) { mat[k] = t[k]; setRepeat(t[k], t.size); }
+    mat.roughness = 1; mat.color.set('#ffffff'); mat.normalScale.set(0.6, 0.6);
+    done(mat);
+    return;
+  }
+  ph(f.ph).then((t) => {
+    if (tk !== floorToken) return;
+    Object.assign(mat, t);
+    mat.roughness = 1.15; mat.color.set('#ffffff'); mat.normalScale.set(1, 1);
+    done(mat);
+  });
 }
 
 export function applyWall(mat, id) {
-  const t = wallTex(id);
-  mat.map = t.map; mat.normalMap = t.normalMap;
-  setRepeat(t.map, t.size); setRepeat(t.normalMap, t.size);
-  mat.roughness = t.roughness; mat.color.set('#ffffff');
-  mat.normalScale.set(0.5, 0.5);
-  mat.needsUpdate = true;
+  const w = WALLS.find((x) => x.id === id) || WALLS[0];
+  mat.userData.tk = (mat.userData.tk || 0) + 1;
+  const tk = mat.userData.tk;
+  mat.color.set(w.color).multiplyScalar(DETAIL_GAIN);
+  ph(w.base).then((t) => {
+    if (tk !== mat.userData.tk) return;
+    if (w.pattern) {
+      const p = once('w:' + w.id, w.pattern);
+      mat.map = p.map; setRepeat(p.map, p.size); mat.color.set('#ffffff');
+    } else mat.map = t.map;
+    mat.normalMap = t.normalMap; mat.roughnessMap = t.roughnessMap;
+    mat.roughness = w.rough; mat.normalScale.set(0.8, 0.8);
+    done(mat);
+  });
 }
 
-// 가구는 로컬 UV(박스 면 실제 치수 m)에 맞춘 반복
-export function applyFilm(mat, item) {
-  if (item.veneer) {
-    const t = veneerTex(item.veneer);
-    mat.map = t.map; mat.normalMap = t.normalMap;
-    mat.map.repeat.set(1 / t.size, 1 / t.size); mat.normalMap.repeat.copy(mat.map.repeat);
-    mat.roughness = 0.5;
-  } else { mat.map = null; mat.normalMap = null; mat.roughness = 0.6; }
+// 문·걸레받이·주방가구·가구 무늬목
+export function applyFilm(mat, item, vertical = false) {
+  mat.userData.tk = (mat.userData.tk || 0) + 1;
+  const tk = mat.userData.tk;
   mat.color.set(item.color);
-  mat.needsUpdate = true;
+  if (item.ph) {
+    ph(item.ph).then((t) => {
+      if (tk !== mat.userData.tk) return;
+      if (vertical) {
+        for (const k of Object.keys(t)) { if (!t[k]) continue; const c = t[k].clone(); c.rotation = Math.PI / 2; c.needsUpdate = true; t[k] = c; }
+      }
+      Object.assign(mat, t);
+      mat.roughness = 0.85; mat.normalScale.set(0.7, 0.7);
+      done(mat);
+    });
+  } else {
+    mat.map = null; mat.normalMap = null; mat.roughnessMap = null; mat.roughness = 0.6;
+    mat.needsUpdate = true;
+  }
 }
 
-export function woodMat(base, rough = 0.55) {
-  const m = new THREE.MeshStandardMaterial({ roughness: rough });
-  applyFilm(m, { veneer: base, color: '#ffffff' });
+export function woodMat(phId, tint = '#ffffff') {
+  const m = new THREE.MeshPhysicalMaterial({ roughness: 0.6, clearcoat: 0.15, clearcoatRoughness: 0.45 });
+  applyFilm(m, { ph: phId, color: tint });
   return m;
 }
 
 export function fabricMat(key) {
   const f = FABRICS[key];
-  const w = weaveTex();
-  if (f.leather) return new THREE.MeshPhysicalMaterial({ color: f.color, roughness: 0.42, clearcoat: 0.25, clearcoatRoughness: 0.5 });
-  const m = new THREE.MeshPhysicalMaterial({ color: f.color, roughness: 0.92, sheen: f.sheen, sheenRoughness: 0.5, sheenColor: new THREE.Color(f.color).lerp(new THREE.Color('#ffffff'), 0.35), map: w.map, normalMap: w.normalMap });
-  m.map = w.map.clone(); m.map.repeat.set(12, 12); m.map.needsUpdate = true;
-  m.normalMap = w.normalMap.clone(); m.normalMap.repeat.set(12, 12); m.normalMap.needsUpdate = true;
+  const m = f.leather
+    ? new THREE.MeshPhysicalMaterial({ color: f.color, roughness: 0.6, clearcoat: 0.3, clearcoatRoughness: 0.45 })
+    : new THREE.MeshPhysicalMaterial({ color: new THREE.Color(f.color).multiplyScalar(DETAIL_GAIN), roughness: 1, sheen: f.sheen, sheenRoughness: 0.45, sheenColor: new THREE.Color(f.color).lerp(new THREE.Color('#ffffff'), 0.35) });
+  ph(f.base).then((t) => {
+    // 가구 UV 는 m 단위, 패브릭은 확대해 보면 결이 보이도록 실측 그대로
+    m.map = t.map; m.normalMap = t.normalMap; m.roughnessMap = t.roughnessMap;
+    m.normalScale.set(1, 1);
+    done(m);
+  });
   return m;
 }
 
 export const M = {};
 export function initShared() {
-  M.walnut = woodMat([22, 38, 30]);
-  M.oak = woodMat([32, 42, 56]);
-  M.teak = woodMat([24, 48, 38]);
-  M.darkwood = woodMat([20, 30, 20], 0.5);
+  M.walnut = woodMat('walnut_veneer_02', '#a98872');
+  M.oak = woodMat('oak_veneer_01');
+  M.teak = woodMat('teak_veneer');
+  M.darkwood = woodMat('smoked_walnut_veneer');
   M.brass = new THREE.MeshStandardMaterial({ color: '#b48a4f', metalness: 1, roughness: 0.32 });
   M.chrome = new THREE.MeshStandardMaterial({ color: '#d8d8d8', metalness: 1, roughness: 0.15 });
   M.steel = new THREE.MeshStandardMaterial({ color: '#b9b9b6', metalness: 0.9, roughness: 0.35 });
@@ -164,17 +232,15 @@ export function initShared() {
   M.door = new THREE.MeshStandardMaterial(); // 문 필름(사용자 변경)
   M.base = new THREE.MeshStandardMaterial(); // 걸레받이
   M.cabinet = new THREE.MeshStandardMaterial(); // 주방 가구 도어
-  M.floor = new THREE.MeshStandardMaterial();
+  M.floor = new THREE.MeshPhysicalMaterial({ specularIntensity: 0.5, envMapIntensity: 0.5 });
   M.wall = {};
-  for (const r of ['living', 'kitchen', 'master', 'music', 'studio', 'closet', 'entry']) M.wall[r] = new THREE.MeshStandardMaterial();
+  for (const r of ['living', 'kitchen', 'master', 'music', 'studio', 'closet', 'entry']) M.wall[r] = new THREE.MeshStandardMaterial({ roughness: 0.9 });
   M.bathWall = new THREE.MeshPhysicalMaterial({ clearcoat: 0.6 });
-  applyWall(M.bathWall, null || 'silk_ivory');
   const tile = wallpaper({ kind: 'tile', color: '#eee', size: 0.6 });
   M.bathWall.map = tile.map; M.bathWall.normalMap = tile.normalMap; M.bathWall.roughness = 0.2;
   tile.map.repeat.set(1 / 0.6, 1 / 0.6); tile.normalMap.repeat.set(1 / 0.6, 1 / 0.6);
-  M.balFloor = new THREE.MeshStandardMaterial();
-  const bt = tileFloor({ color: [30, 8, 70], tile: 300, size: 0.9, joint: '#a49c90' });
-  for (const k of ['map', 'normalMap', 'roughnessMap']) { M.balFloor[k] = bt[k]; bt[k].repeat.set(1 / 0.9, 1 / 0.9); }
+  M.balFloor = new THREE.MeshStandardMaterial({ color: '#efe6d6' });
+  ph('floor_tiles_04').then((t) => { Object.assign(M.balFloor, t); M.balFloor.roughness = 1; done(M.balFloor); });
   M.hexFloor = new THREE.MeshStandardMaterial();
   const ht = tileFloor({ hex: true, tile: 220, size: 0.66, color: ['#e9e4da', '#dcd6ca', '#8f8a82'], joint: '#b8b0a2' });
   for (const k of ['map', 'normalMap', 'roughnessMap']) { M.hexFloor[k] = ht[k]; ht[k].repeat.set(1 / 0.66, 1 / 0.66); }

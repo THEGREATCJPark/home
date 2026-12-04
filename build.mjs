@@ -6,7 +6,7 @@ const res = await build({ entryPoints: ['src/main.js'], bundle: true, minify: tr
 const js = res.outputFiles[0].text.replace(/<\/script/gi, '<\\/script');
 const html = readFileSync('index.template.html', 'utf8').replace('<script>/*BUNDLE*/</script>', () => `<script>${js}</script>`);
 mkdirSync('dist', { recursive: true });
-cpSync('models', 'dist/models', { recursive: true });
+for (const d of ['models', 'textures', 'env']) cpSync(d, 'dist/' + d, { recursive: true });
 writeFileSync('dist/index.html', html);
 writeFileSync('yedang82.html', html);
 // claude.ai Artifact 용: 문서 골격 태그는 게시 시 자동으로 붙으므로 제거
