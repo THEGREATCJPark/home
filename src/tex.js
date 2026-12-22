@@ -182,7 +182,7 @@ export function woodFloor({ base, vary = 6, plankW = 190, plankL = 1200, size = 
   return { map: toTex(c, true), normalMap: toTex(normalFromArr(hgt, n, n, 3.0), false), roughnessMap: toTex(rc, false), size };
 }
 
-export function tileFloor({ color, joint = '#bdb6aa', tile = 600, size = 1.2, hex = false, terrazzo = false, gloss = 0.35, s = 3 }) {
+export function tileFloor({ color, joint = '#bdb6aa', tile = 600, size = 1.2, hex = false, terrazzo = false, gloss = 0.35, s = 3, vary = 3 }) {
   srand(s);
   const n = 1024;
   const c = canvas(n), hc = canvas(n), rc = canvas(n);
@@ -210,7 +210,7 @@ export function tileFloor({ color, joint = '#bdb6aa', tile = 600, size = 1.2, he
   } else {
     const tp = tile * k, cnt = Math.round(n / tp), tp2 = n / cnt;
     for (let j = 0; j < cnt; j++) for (let i = 0; i < cnt; i++) {
-      const v = rr(-3, 3);
+      const v = rr(-vary, vary);
       paint((cx2) => { cx2.beginPath(); cx2.rect(i * tp2 + g / 2, j * tp2 + g / 2, tp2 - g, tp2 - g); }, typeof color === 'string' ? color : hsl(color[0], color[1], color[2] + v));
     }
   }
@@ -458,4 +458,23 @@ export function bookSpines(s) {
   while (x < 256) { const w = rr(8, 22); ctx.fillStyle = cols[Math.floor(rnd() * cols.length)]; ctx.fillRect(x, 0, w, 256); ctx.fillStyle = 'rgba(255,230,180,.5)'; ctx.fillRect(x + 2, 40, w - 4, 3); ctx.fillRect(x + 2, 200, w - 4, 3); ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.fillRect(x + w - 1, 0, 1, 256); x += w; }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping;
   return t;
+}
+
+// 엔지니어드 스톤 상판: 미색 바탕 + 미세 입자
+export function quartz() {
+  srand(77);
+  const n = 512, c = canvas(n), ctx = c.getContext('2d');
+  ctx.fillStyle = '#e9e3d7'; ctx.fillRect(0, 0, n, n);
+  for (let i = 0; i < 2600; i++) {
+    ctx.fillStyle = ['rgba(150,138,120,.35)', 'rgba(255,255,255,.6)', 'rgba(112,100,84,.3)', 'rgba(196,180,152,.45)'][Math.floor(rnd() * 4)];
+    ctx.beginPath(); ctx.arc(rnd() * n, rnd() * n, rr(0.6, 2.2), 0, 7); ctx.fill();
+  }
+  const t = toTex(c, true); t.repeat.set(1 / 0.6, 1 / 0.6); return t;
+}
+
+// 세로 골(모루) 유리 노멀맵
+export function flutes() {
+  const n = 128, h = new Float32Array(n * n);
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) h[y * n + x] = Math.abs(Math.sin(x / n * Math.PI * 8));
+  const t = toTex(normalFromArr(h, n, n, 6), false); t.repeat.set(8, 8); return t;
 }

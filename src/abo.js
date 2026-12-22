@@ -42,7 +42,13 @@ export async function applyABO(group, spec) {
     sx = fx ?? avg; sy = fy ?? avg; sz = fz ?? avg;
   }
   const inner = scene.clone(true);
-  inner.traverse((o) => { if (o.isMesh) o.material = o.material.clone(); });
+  inner.traverse((o) => {
+    if (!o.isMesh) return;
+    o.material = o.material.clone();
+    if (spec.tint) o.material.color.set(spec.tint);
+    // 조명 모델: 밝은 갓 부분만 은은하게 빛나게(색 맵을 발광 맵으로)
+    if (spec.glow && o.material.map) { o.material.emissive.set('#ffb765'); o.material.emissiveMap = o.material.map; o.material.userData.glow = spec.glow; }
+  });
   inner.scale.set(sx, sy, sz);
   const anchorY = spec.anchor === 'top' ? box.max.y : spec.anchor === 'center' ? center.y : box.min.y;
   inner.position.set(-center.x * sx, -anchorY * sy, -center.z * sz);

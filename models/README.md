@@ -35,3 +35,5 @@
 | mirrorTall.glb | B073WGN8PP | 옷방 벽거울 |
 | mirrorRound.glb | B073WHZK9W | 안방 원형 거울 |
 | sidetable.glb | B07HSKY87X | 거실 사이드 테이블 |
+| tvlow.glb | B072ZRPFJL | 거실 로우 TV장 (폭 1.9m로 맞춤, 색 보정) |
+| nightstand2.glb | B075Z8GZ9X | 안방 협탁 (폭 0.45m로 맞춤) |

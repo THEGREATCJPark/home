@@ -6,7 +6,7 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js';
-import { EXP_KEYS, EXP_AFTER, EXP_BEFORE, CEIL } from './plan.js';
+import { EXP_KEYS, EXP_AFTER, EXP_BEFORE, CEIL, ZONES, zoneRoom } from './plan.js';
 import { M, initShared, FLOORS, WALLS as WALL_MATS, FILMS, CABINETS, FABRICS, applyFloor, applyWall, applyFilm, texEvents } from './mats.js';
 import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js';
 import { buildArch, toW, toPlan } from './arch.js';
@@ -17,13 +17,13 @@ import { applyABO } from './abo.js';
 import { WebGLPathTracer, GradientEquirectTexture } from 'three-gpu-pathtracer';
 
 const $ = (s) => document.querySelector(s);
-const STORE = 'yedang82-interior-v5';
+const STORE = 'yedang82-interior-v6';
 const isMobile = matchMedia('(max-width: 820px)').matches || /Mobi|Android/i.test(navigator.userAgent);
 
 // ── 상태
 const DEFAULT_MATS = {
-  floor: 'herring', door: 'walnut', base: 'walnut', cabinet: 'cream',
-  wall: { living: 'linen_cream', kitchen: 'silk_butter', master: 'floral', music: 'silk_sage', studio: 'felt_olive', closet: 'linen_oat', entry: 'lime_white' },
+  floor: 'herring', door: 'cream', base: 'cream', cabinet: 'sage', cabinetUp: 'cream',
+  wall: { living: 'silk_ivory', kitchen: 'silk_ivory', master: 'silk_ivory', masterAccent: 'floral', music: 'silk_sage', studio: 'felt_oat', closet: 'linen_cream', entry: 'silk_ivory' },
 };
 let state = { exp: { ...EXP_AFTER }, mats: structuredClone(DEFAULT_MATS), items: {}, time: 'golden', cutaway: false, quality: !isMobile, decor: false };
 try {
@@ -37,12 +37,13 @@ const canvas = $('#view');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, isMobile ? 1.5 : 2));
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.toneMapping = THREE.NeutralToneMapping;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 
+const MODEL_BG = '#dcddd5'; // 모형 보기 배경
 const scene = new THREE.Scene();
-scene.background = new THREE.Color('#e8e2d6');
+scene.background = new THREE.Color(MODEL_BG);
 const pmrem = new THREE.PMREMGenerator(renderer);
 const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
 scene.environment = envTex;
@@ -54,7 +55,7 @@ controls.dampingFactor = 0.08;
 controls.maxPolarAngle = Math.PI * 0.495;
 controls.screenSpacePanning = false;
 
-const hemi = new THREE.HemisphereLight('#dfe7ee', '#8a7560', 0.4);
+const hemi = new THREE.HemisphereLight('#fff6ea', '#a08c74', 0.4);
 scene.add(hemi);
 const sun = new THREE.DirectionalLight('#ffd9a8', 3);
 sun.castShadow = true;
@@ -73,7 +74,7 @@ function applyMats() {
   applyFilm(M.door, FILMS.find((f) => f.id === m.door), true);
   applyFilm(M.base, FILMS.find((f) => f.id === m.base));
   applyFilm(M.cabinet, CABINETS.find((f) => f.id === m.cabinet), true);
-  M.cabinet.roughness = 0.55;
+  applyFilm(M.cabinetUp, CABINETS.find((f) => f.id === m.cabinetUp), true);
 }
 applyMats();
 
@@ -151,48 +152,72 @@ function rebuildArch() {
   scene.add(arch.root);
   for (const it of ITEMS) if (itemObjs.has(it.id)) placeItem(it);
   updateCeilings(true);
+  applyTime();
   if (planOpen) renderPlan();
   ptDirty = true;
 }
 
 let interior = false;
-const hdr = {};
-if (!window.__NO_ABO) {
-  const hl = new HDRLoader();
-  for (const [k, f] of [['day', 'canary_wharf'], ['golden', 'kloppenheim_06_puresky']]) {
-    hl.load('env/' + f + '.hdr', (t) => { t.mapping = THREE.EquirectangularReflectionMapping; hdr[k] = t; updateCeilings(true); ptDirty = true; }, undefined, () => {});
-  }
+// 창밖 하늘: 화면에는 고해상도 이미지, 실사 렌더 조명에는 HDR(필요할 때만 내려받음)
+const SKY_HDR = { day: 'canary_wharf', golden: 'kloppenheim_06_puresky' };
+const hdr = {}, skyImg = {};
+for (const k of ['day', 'golden']) {
+  new THREE.TextureLoader().load(`env/sky_${k}.webp`, (t) => { t.mapping = THREE.EquirectangularReflectionMapping; t.colorSpace = THREE.SRGBColorSpace; skyImg[k] = t; updateCeilings(true); }, undefined, () => {});
+}
+async function loadHDR(k) {
+  if (hdr[k] || !SKY_HDR[k] || window.__NO_ABO) return;
+  try { const t = await new HDRLoader().loadAsync('env/' + SKY_HDR[k] + '.hdr'); t.mapping = THREE.EquirectangularReflectionMapping; hdr[k] = t; } catch { /* 그라데이션 하늘로 대체 */ }
 }
 function updateCeilings(force) {
   const inside = camera.position.y < CEIL / 1000 - 0.05 && !state.cutaway;
   if (inside === interior && !force) return;
   interior = inside;
   if (arch) arch.ceilings.visible = inside;
-  for (const c of arch?.ceilings.children || []) c.castShadow = inside;
-  // 실내에서는 창밖으로 실사 하늘(HDRI)이 보이게
-  const sky = inside && hdr[state.time];
-  if (sky) { scene.background = sky; scene.backgroundIntensity = state.time === 'day' ? 0.85 : 0.6; }
-  else { scene.background = new THREE.Color(inside ? (state.time === 'night' ? '#141826' : '#d9d2c4') : '#e8e2d6'); scene.backgroundIntensity = 1; }
+  for (const c of arch?.ceilings.children || []) c.castShadow = inside && c.geometry?.type === 'PlaneGeometry';
+  const night = state.time === 'night';
+  if (inside && skyImg[state.time]) { scene.background = skyImg[state.time]; scene.backgroundIntensity = state.time === 'day' ? 1.1 : 0.95; }
+  else { scene.background = new THREE.Color(night ? (inside ? '#141a26' : '#3b413f') : MODEL_BG); scene.backgroundIntensity = 1; }
+  // 모형 보기에선 톤매핑된 배경과 바닥이 어긋나지 않게 배경만 살짝 밝힌다
+  scene.environmentIntensity = TIMES[state.time].env * (inside ? 1 : 1.25);
   for (const it of ITEMS) if (it.ceiling && itemObjs.has(it.id)) placeItem(it);
 }
 
 // ── 시간대·조명
 const TIMES = {
-  day: { name: '한낮', sun: 3.4, sunColor: '#fff2df', sunPos: [-3, 9, 7], hemi: 0.55, env: 0.5, lamps: 0.12, exp: 1.0 },
-  golden: { name: '늦은 오후', sun: 2.8, sunColor: '#ffb56e', sunPos: [-9, 4.2, 6], hemi: 0.35, env: 0.32, lamps: 0.7, exp: 1.05 },
-  night: { name: '밤 (조명)', sun: 0, sunColor: '#8aa0c8', sunPos: [4, 8, 6], hemi: 0.05, env: 0.06, lamps: 1.6, exp: 1.25 },
+  day: { name: '한낮', sun: 4.2, sunColor: '#fff4e4', sunPos: [-3, 9, 7], hemi: 0.75, env: 0.7, lamps: 0.15, exp: 0.92 },
+  golden: { name: '늦은 오후', sun: 4.4, sunColor: '#ffecd8', sunPos: [-6.5, 5, 8], hemi: 0.42, env: 0.46, lamps: 0.6, exp: 0.95 },
+  night: { name: '밤', sun: 0, sunColor: '#8aa0c8', sunPos: [4, 8, 6], hemi: 0.07, env: 0.09, lamps: 0.95, exp: 1.05 },
 };
+// 켜 두는 조명 수를 일정하게 제한(가까운 순). 개수가 바뀌지 않아 셰이더를 다시 만들지 않는다
+let lamps = [], lampAt = 0;
+const MAX_LAMPS = isMobile ? 5 : 8;
+const _wp = new THREE.Vector3();
+function cullLamps(force) {
+  const now = performance.now();
+  if (!force && now - lampAt < 350) return;
+  lampAt = now;
+  const live = lamps.filter((l) => { for (let p = l.parent; p; p = p.parent) if (!p.visible) return false; return true; });
+  live.sort((a, b) => a.getWorldPosition(_wp).distanceToSquared(controls.target) - b.getWorldPosition(_wp).distanceToSquared(controls.target));
+  for (const l of lamps) l.visible = false;
+  live.slice(0, MAX_LAMPS).forEach((l) => { l.visible = true; });
+}
 function applyTime() {
   const t = TIMES[state.time];
   sun.intensity = t.sun; sun.color.set(t.sunColor);
   sun.position.set(...t.sunPos).multiplyScalar(1.6);
   sun.target.position.set(0, 0, 0);
   hemi.intensity = t.hemi;
-  scene.environmentIntensity = t.env;
   renderer.toneMappingExposure = t.exp;
   M.shade.emissiveIntensity = 0.25 + t.lamps * 1.4;
   M.bulb.emissiveIntensity = 0.5 + t.lamps * 3;
-  furn.traverse((o) => { if (o.isPointLight && o.userData.lamp) o.intensity = o.userData.base * t.lamps * 6; });
+  M.led.emissiveIntensity = 0.5 + t.lamps * 1.6;
+  M.downlight.emissiveIntensity = 0.4 + t.lamps * 2;
+  lamps = [];
+  for (const root of [furn, arch?.ceilings]) root?.traverse((o) => {
+    if (o.isPointLight && o.userData.lamp) { o.intensity = o.userData.base * t.lamps * (o.userData.down ? 5 : 6); lamps.push(o); }
+    if (o.isMesh && o.material.userData?.glow) o.material.emissiveIntensity = o.material.userData.glow * t.lamps;
+  });
+  cullLamps(true);
   if (arch) updateCeilings(true);
   ptDirty = true;
 }
@@ -215,7 +240,7 @@ function resize() {
   const w = canvas.clientWidth, h = canvas.clientHeight;
   renderer.setSize(w, h, false);
   composer.setSize(w, h);
-  camera.aspect = w / h; camera.updateProjectionMatrix();
+  camera.aspect = w / h; fitFov();
   if (pt) pt.reset();
   if (planOpen) renderPlan();
 }
@@ -226,8 +251,12 @@ function viewTo(v, instant = false) {
   const cp = toW(v.cam[0], v.cam[2]), tp = toW(v.target[0], v.target[2]);
   const toPos = new THREE.Vector3(cp.x, v.cam[1], cp.y);
   const toTgt = new THREE.Vector3(tp.x, v.target[1], tp.y);
-  if (v.dollhouse === false || !v.dollhouse) { controls.minDistance = 0.1; controls.maxDistance = 6; } else { controls.minDistance = 2; controls.maxDistance = 40; }
-  camera.fov = v.dollhouse ? 40 : 62; camera.updateProjectionMatrix();
+  // 세로 화면에서는 모형을 멀리서, 실내는 더 넓은 화각으로 본다
+  if (v.dollhouse) toPos.sub(toTgt).multiplyScalar(1.32 * Math.max(1, 1.05 / camera.aspect)).add(toTgt);
+  if (v.name) setRoom(v);
+  if (v.dollhouse === false || !v.dollhouse) { controls.minDistance = 0.1; controls.maxDistance = 6; } else { controls.minDistance = 2; controls.maxDistance = 70; }
+  baseFov = v.dollhouse ? 32 : 54; fitFov();
+  camera.updateProjectionMatrix();
   if (instant) { camera.position.copy(toPos); controls.target.copy(toTgt); return; }
   const fromPos = camera.position.clone(), fromTgt = controls.target.clone();
   const t0 = performance.now();
@@ -241,6 +270,39 @@ function viewTo(v, instant = false) {
   };
 }
 let anim = null;
+let baseFov = 40;
+function fitFov() {
+  const hMin = THREE.MathUtils.degToRad(56);
+  const v = baseFov > 45 ? Math.max(baseFov, Math.min(78, THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(hMin / 2) / camera.aspect)))) : baseFov;
+  camera.fov = v; camera.updateProjectionMatrix();
+}
+
+// ── 방 표제(이름·면적)
+const VIEW_ROOM = { living: 'living', living2: 'living', kitchen: 'kitchen', cafe: 'kitchen', utility: 'utility', bath1: 'bath', bath2: 'bath', master: 'master', closet: 'closet', closet2: 'closet', music: 'music', studio: 'studio', entry: 'entry' };
+const ROOM_NOTE = {
+  living: '템바보드 아트월 · 벽걸이 65″', kitchen: '세이지 셰이커 · 식탁 4인', master: '킹 침대 · 발코니 비확장', closet: '오픈 행거 · 창가 화장대',
+  utility: '세탁건조기 · 유리문 출입', bath: '공용·안방욕실 합계', 
+  music: '88건반 · 스튜디오 데스크', studio: '방음문 출입 · 흡음 마감', entry: '3연동 중문 · 신발장 1200',
+};
+let curView = null;
+function setRoom(v) {
+  curView = v.id;
+  const room = VIEW_ROOM[v.id];
+  let area = 0;
+  for (const z of ZONES) if (!room || zoneRoom(z, state.exp) === room) for (const q of z.rects) area += (q[2] - q[0]) * (q[3] - q[1]) / 1e6;
+  $('#roomName').textContent = room ? v.name : '우리 집 전체';
+  $('#roomSub').textContent = room ? `약 ${area.toFixed(1)}㎡ · ${ROOM_NOTE[room]}` : '예당마을 푸르지오 82㎡ 타워형 · 좌우반전';
+  document.querySelectorAll('#rooms button').forEach((b) => { const on = b.dataset.v === v.id; b.classList.toggle('on', on); if (on) b.scrollIntoView({ block: 'nearest', inline: 'center' }); });
+}
+$('#rooms').innerHTML = VIEWS.map((v) => `<button data-v="${v.id}">${v.name}</button>`).join('');
+document.querySelectorAll('#rooms button').forEach((b) => b.addEventListener('click', () => {
+  if (planOpen) document.querySelector('.mode [data-mode="3d"]').click();
+  select(null);
+  viewTo(VIEWS.find((v) => v.id === b.dataset.v));
+}));
+function markTime() { document.querySelectorAll('#times button').forEach((b) => { b.classList.toggle('on', b.dataset.t === state.time); b.setAttribute('aria-pressed', b.dataset.t === state.time); }); }
+document.querySelectorAll('#times button').forEach((b) => b.addEventListener('click', () => { state.time = b.dataset.t; save(); applyTime(); markTime(); }));
+markTime();
 
 // ── 선택·이동
 const ray = new THREE.Raycaster();
@@ -262,7 +324,7 @@ function select(id) {
   selected = id;
   if (selBox) { scene.remove(selBox); selBox = null; }
   if (id) {
-    selBox = new THREE.BoxHelper(itemObjs.get(id), 0xe8892b);
+    selBox = new THREE.BoxHelper(itemObjs.get(id), 0x3f7d5c);
     scene.add(selBox);
   }
   renderItemPanel();
@@ -351,18 +413,13 @@ const h = (html) => { body.innerHTML = html; };
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 function renderViewPanel() {
-  h(`<h3>시점</h3>
-  <div class="chips">${VIEWS.map((v) => `<button data-v="${v.id}">${v.name}</button>`).join('')}</div>
-  <h3>시간대</h3>
-  <div class="seg">${Object.entries(TIMES).map(([k, t]) => `<button data-t="${k}" class="${state.time === k ? 'on' : ''}">${t.name}</button>`).join('')}</div>
-  <h3>보기 옵션</h3>
+  h(`<h3>보기 옵션</h3>
   <label class="row"><input type="checkbox" id="optCut" ${state.cutaway ? 'checked' : ''}> 벽 낮추기 (컷어웨이)</label>
   <label class="row"><input type="checkbox" id="optAC" ${showAC ? 'checked' : ''}> 전체 보기에서도 천장 에어컨 표시</label>
   <label class="row"><input type="checkbox" id="optDecor" ${state.decor ? 'checked' : ''}> 러그·화분·액자 등 장식품 보이기</label>
   <label class="row"><input type="checkbox" id="optQ" ${state.quality ? 'checked' : ''}> 고품질(앰비언트 오클루전)</label>
+  <p class="hint" id="credits">가구 모델 © Amazon.com, Amazon Berkeley Objects (CC BY 4.0) · 텍스처·하늘 Poly Haven (CC0)</p>
   <p class="hint">한 손가락 회전 · 두 손가락 확대/이동. 가구를 탭하면 선택되고, 선택한 가구를 끌면 옮겨집니다.</p>`);
-  body.querySelectorAll('[data-v]').forEach((b) => b.onclick = () => viewTo(VIEWS.find((v) => v.id === b.dataset.v)));
-  body.querySelectorAll('[data-t]').forEach((b) => b.onclick = () => { state.time = b.dataset.t; save(); applyTime(); renderViewPanel(); });
   $('#optCut').onchange = (e) => { state.cutaway = e.target.checked; save(); rebuildArch(); };
   $('#optAC').onchange = (e) => { showAC = e.target.checked; for (const it of ITEMS) placeItem(it); ptDirty = true; };
   $('#optQ').onchange = (e) => { state.quality = e.target.checked; save(); };
@@ -389,7 +446,7 @@ function renderMatPanel() {
   if (matTab === 'floor') {
     inner = groupBy(FLOORS).map(([c, list]) => `<h4>${c}</h4><div class="swatches">${list.map((f) => sw('floor', f, state.mats.floor === f.id)).join('')}</div>`).join('');
   } else if (matTab === 'wall') {
-    const rooms = { living: '거실·복도', kitchen: '주방', master: '안방', music: '음악작업방', studio: '녹음실', closet: '옷방', entry: '현관' };
+    const rooms = { living: '거실·복도', kitchen: '주방', master: '안방', masterAccent: '안방 침대벽', music: '음악작업방', studio: '녹음실', closet: '옷방', entry: '현관' };
     inner = `<div class="seg small">${Object.entries(rooms).map(([k, n]) => `<button data-room="${k}" class="${wallRoom === k ? 'on' : ''}">${n}</button>`).join('')}</div>` +
       groupBy(WALL_MATS).map(([c, list]) => `<h4>${c}</h4><div class="swatches">${list.map((f) => sw('wall', f, state.mats.wall[wallRoom] === f.id)).join('')}</div>`).join('') +
       `<button class="ghost" id="wallAll">이 벽지를 모든 방에 적용</button>`;
@@ -397,7 +454,8 @@ function renderMatPanel() {
     inner = `<h4>문·신발장 필름</h4><div class="swatches">${FILMS.map((f) => sw('door', f, state.mats.door === f.id)).join('')}</div>
       <h4>걸레받이</h4><div class="swatches">${FILMS.map((f) => sw('base', f, state.mats.base === f.id)).join('')}</div>`;
   } else {
-    inner = `<h4>도어 컬러</h4><div class="swatches">${CABINETS.map((f) => sw('cabinet', f, state.mats.cabinet === f.id)).join('')}</div>`;
+    inner = `<h4>하부장·홈카페장</h4><div class="swatches">${CABINETS.map((f) => sw('cabinet', f, state.mats.cabinet === f.id)).join('')}</div>
+      <h4>상부장·키큰장·냉장고장</h4><div class="swatches">${CABINETS.map((f) => sw('cabinetUp', f, state.mats.cabinetUp === f.id)).join('')}</div>`;
   }
   h(`<h3>소재 바꾸기</h3><div class="seg">${Object.entries(tabs).map(([k, n]) => `<button data-mt="${k}" class="${matTab === k ? 'on' : ''}">${n}</button>`).join('')}</div>${inner}
   <button class="ghost" id="matReset">기본 소재로</button>
@@ -414,9 +472,6 @@ function renderMatPanel() {
 }
 let wallRoom = 'living';
 function groupBy(list) { const m = new Map(); for (const it of list) { if (!m.has(it.cat)) m.set(it.cat, []); m.get(it.cat).push(it); } return [...m.entries()]; }
-const SW_COLORS = {
-  oak_honey: '#b98552', oak_natural: '#c9a77c', oak_greige: '#a99a86', teak: '#8e5a35', walnut: '#5c3f2b', wide_smoke: '#8a6d52', tile_sand: '#d6c9b3', terrazzo: '#ddd3c4',
-};
 function swatchStyle(cat, it) {
   if (cat === 'floor') return `background:repeating-linear-gradient(90deg, ${it.sw} 0 9px, rgba(0,0,0,.18) 9px 10px)`;
   if (cat === 'wall') {
@@ -425,7 +480,7 @@ function swatchStyle(cat, it) {
     if (it.id === 'stripe') return `background:repeating-linear-gradient(90deg, #b9a77f 0 4px, ${c} 4px 12px)`;
     return `background:${c}`;
   }
-  if (it.ph) { const c = { walnut_veneer_02: '#7a5338', smoked_walnut_veneer: '#4f3a2b', oak_veneer_01: '#b48c5c', white_oak_veneer: '#cdb38c', teak_veneer: '#9c6b3c' }[it.ph]; return `background:repeating-linear-gradient(90deg, ${c} 0 3px, rgba(0,0,0,.12) 3px 5px)`; }
+  if (it.ph) { const c = { walnut_veneer_02: '#6f5640', smoked_walnut_veneer: '#4f3a2b', oak_veneer_01: '#b48c5c', white_oak_veneer: '#cdb38c', teak_veneer: '#9c6b3c' }[it.ph]; return `background:repeating-linear-gradient(90deg, ${c} 0 3px, rgba(0,0,0,.12) 3px 5px)`; }
   return `background:${it.color}`;
 }
 
@@ -549,6 +604,7 @@ async function startPT() {
       sky.update();
       pt._sky = sky;
     }
+    await loadHDR(state.time);
     pt._sky.topColor.set(state.time === 'night' ? '#0d1424' : state.time === 'golden' ? '#f2c7a0' : '#bcd3ea');
     pt._sky.bottomColor.set(state.time === 'night' ? '#0a0a0c' : '#efe2cf');
     pt._sky.update();
@@ -556,6 +612,7 @@ async function startPT() {
     for (const g of arch.glass) g.visible = false;
     for (const it of ITEMS) { const g = itemObjs.get(it.id); g.traverse((o) => { if (o.userData.glass) o.visible = false; }); }
     if (selBox) selBox.visible = false;
+    arch.root.traverse((o) => { if (o.userData.ground) o.visible = false; });
     M.ceiling.side = interior ? THREE.DoubleSide : THREE.FrontSide;
     scene.environment = hdr[state.time] || pt._sky;
     scene.environmentIntensity = state.time === 'night' ? 0.15 : hdr[state.time] ? 0.8 : 0.9;
@@ -568,12 +625,14 @@ async function startPT() {
     statusEl.textContent = '이 기기에서는 실사 렌더를 시작하지 못했습니다: ' + (e.message || e);
     ptActive = false;
     restoreRaster();
+    $('#ptOverlay').onclick = () => { $('#ptOverlay').classList.remove('show'); $('#ptOverlay').onclick = null; };
     return;
   }
   $('#ptOverlay').classList.remove('show');
 }
 function restoreRaster() {
   M.ceiling.side = THREE.FrontSide;
+  arch.root.traverse((o) => { if (o.userData.ground) o.visible = true; });
   for (const g of arch.glass) g.visible = true;
   furn.traverse((o) => { if (o.userData.glass) o.visible = true; });
   if (selBox) selBox.visible = true;
@@ -667,6 +726,7 @@ function loop(now) {
     return;
   }
   if (planOpen) return;
+  cullLamps();
   renderFrame();
 }
 
@@ -675,8 +735,9 @@ buildAllFurniture();
 aboBadge();
 rebuildArch();
 applyTime();
-viewTo(VIEWS[0], true);
 resize();
+viewTo(VIEWS.find((v) => v.id === location.hash.slice(1)) || VIEWS[1], true);
+setTimeout(() => $('.badge').classList.add('gone'), 7000);
 requestAnimationFrame(loop);
 $('#loading').classList.add('done');
 window.__app = { scene, camera, controls, renderer, state, viewTo, VIEWS, rebuildArch, select, openPanel, startPT, get pt() { return pt; } };

@@ -2,7 +2,7 @@
 // 바닥·벽·무늬목·패브릭은 Poly Haven(CC0) 실사 PBR 텍스처(색·노멀·거칠기, 실측 스케일)를 쓴다.
 // 벽·패브릭 텍스처는 무채색 디테일 맵이라 카탈로그 색으로 정확히 물들일 수 있다.
 import * as THREE from 'three';
-import { woodFloor, tileFloor, wallpaper, weave } from './tex.js';
+import { woodFloor, tileFloor, wallpaper, weave, quartz, flutes } from './tex.js';
 
 const TEX_BASE = 'textures/';
 // 텍스처 한 장이 덮는 실제 크기(m)
@@ -72,7 +72,7 @@ export const WALLS = [
 
 // 문·걸레받이·몰딩 필름
 export const FILMS = [
-  { id: 'walnut', cat: '우드', name: '월넛', color: '#b8977f', ph: 'walnut_veneer_02' },
+  { id: 'walnut', cat: '우드', name: '월넛', color: '#ae9b82', ph: 'walnut_veneer_02' },
   { id: 'smoked', cat: '우드', name: '스모크 월넛', color: '#ffffff', ph: 'smoked_walnut_veneer' },
   { id: 'oak', cat: '우드', name: '오크', color: '#ffffff', ph: 'oak_veneer_01' },
   { id: 'whiteoak', cat: '우드', name: '화이트 오크', color: '#ffffff', ph: 'white_oak_veneer' },
@@ -86,19 +86,21 @@ export const FILMS = [
 export const CABINETS = [
   { id: 'cream', name: '크림 무광', color: '#e6dcc5' },
   { id: 'sage', name: '세이지', color: '#9ba58a' },
-  { id: 'walnut', name: '월넛', color: '#b8977f', ph: 'walnut_veneer_02' },
+  { id: 'walnut', name: '월넛', color: '#ae9b82', ph: 'walnut_veneer_02' },
   { id: 'whiteoak', name: '화이트 오크', color: '#ffffff', ph: 'white_oak_veneer' },
   { id: 'navy', name: '네이비', color: '#2f3b4c' },
   { id: 'white', name: '화이트', color: '#f1efe9' },
 ];
 
 export const FABRICS = {
-  olive: { name: '올리브 벨벳', color: '#5d6a3a', base: 'velour_velvet', sheen: 0.9 },
+  olive: { name: '올리브 벨벳', color: '#6a6f52', base: 'velour_velvet', sheen: 0.9 },
   rust: { name: '러스트 벨벳', color: '#9a4a2c', base: 'velour_velvet', sheen: 0.9 },
   mustard: { name: '머스타드 코듀로이', color: '#c4963a', base: 'ribbed_corduroy', sheen: 0.5 },
   linen: { name: '내추럴 리넨', color: '#e6dccb', base: 'rough_linen', sheen: 0.2 },
   oat: { name: '오트밀 리넨', color: '#cdbfa6', base: 'rough_linen', sheen: 0.3 },
   navy: { name: '네이비 벨벳', color: '#2b3550', base: 'velour_velvet', sheen: 0.9 },
+  camel: { name: '카멜 울', color: '#a88a64', base: 'rough_linen', sheen: 0.3 },
+  stone: { name: '스톤 그레이', color: '#948f86', base: 'rough_linen', sheen: 0.3 },
   charcoal: { name: '차콜 펠트', color: '#3d3b39', base: 'hessian_230', sheen: 0.2 },
   cognac: { name: '코냑 가죽', color: '#ffffff', base: 'brown_leather', leather: true },
   brown: { name: '다크 브라운 가죽', color: '#6b5a50', base: 'brown_leather', leather: true },
@@ -188,20 +190,21 @@ export function fabricMat(key) {
 
 export const M = {};
 export function initShared() {
-  M.walnut = woodMat('walnut_veneer_02', '#a98872');
-  M.oak = woodMat('oak_veneer_01');
+  M.walnut = woodMat('walnut_veneer_02', '#a3917a');
+  M.oak = woodMat('oak_veneer_01', '#e2d2bd');
   M.teak = woodMat('teak_veneer');
   M.darkwood = woodMat('smoked_walnut_veneer');
   M.brass = new THREE.MeshStandardMaterial({ color: '#b48a4f', metalness: 1, roughness: 0.32 });
   M.chrome = new THREE.MeshStandardMaterial({ color: '#d8d8d8', metalness: 1, roughness: 0.15 });
   M.steel = new THREE.MeshStandardMaterial({ color: '#b9b9b6', metalness: 0.9, roughness: 0.35 });
   M.blackMetal = new THREE.MeshStandardMaterial({ color: '#242322', metalness: 0.6, roughness: 0.5 });
+  M.bronze = new THREE.MeshStandardMaterial({ color: '#4a3d31', metalness: 0.7, roughness: 0.42 });
   M.black = new THREE.MeshStandardMaterial({ color: '#141414', roughness: 0.35 });
   M.screen = new THREE.MeshStandardMaterial({ color: '#0b0d10', roughness: 0.08, metalness: 0.2 });
   M.white = new THREE.MeshStandardMaterial({ color: '#f1efe9', roughness: 0.5 });
   M.ceramic = new THREE.MeshPhysicalMaterial({ color: '#f4f2ee', roughness: 0.12, clearcoat: 1 });
   M.stone = new THREE.MeshPhysicalMaterial({ color: '#e7e1d6', roughness: 0.25, clearcoat: 0.4 });
-  M.counter = new THREE.MeshPhysicalMaterial({ color: '#ddd5c6', roughness: 0.3, clearcoat: 0.3 });
+  M.counter = new THREE.MeshPhysicalMaterial({ map: quartz(), roughness: 0.35, clearcoat: 0.25 });
   M.terracotta = new THREE.MeshStandardMaterial({ color: '#a8583a', roughness: 0.85 });
   M.leaf = new THREE.MeshStandardMaterial({ color: '#4d6b35', roughness: 0.65, side: THREE.DoubleSide });
   M.leaf2 = new THREE.MeshStandardMaterial({ color: '#3e5a2c', roughness: 0.65, side: THREE.DoubleSide });
@@ -214,7 +217,13 @@ export function initShared() {
   M.bespoke = new THREE.MeshPhysicalMaterial({ color: '#d9cdb8', roughness: 0.35, clearcoat: 0.5 });
   M.applianceDark = new THREE.MeshStandardMaterial({ color: '#3c3d40', metalness: 0.4, roughness: 0.4 });
   M.pillar = new THREE.MeshStandardMaterial({ color: '#2b2a28', roughness: 0.9 });
-  M.cap = new THREE.MeshStandardMaterial({ color: '#3a3836', roughness: 0.95 });
+  M.cap = new THREE.MeshStandardMaterial({ color: '#fbf8f2', roughness: 0.95 });
+  M.trim = new THREE.MeshStandardMaterial({ color: '#f6f2ea', roughness: 0.8 });
+  M.downlight = new THREE.MeshStandardMaterial({ color: '#fff', emissive: '#ffe2bd', emissiveIntensity: 1 });
+  M.led = new THREE.MeshStandardMaterial({ color: '#fff', emissive: '#ffdcae', emissiveIntensity: 1.4 });
+  M.acSlot = new THREE.MeshStandardMaterial({ color: '#5b5f60', roughness: 0.6 });
+  M.fluted = new THREE.MeshPhysicalMaterial({ color: '#e9efe9', roughness: 0.12, transparent: true, opacity: 0.42, normalMap: flutes(), depthWrite: false });
+  M.sheer = new THREE.MeshStandardMaterial({ color: '#fbf7ee', roughness: 1, side: THREE.DoubleSide, transparent: true, opacity: 0.5, depthWrite: false });
   M.reveal = new THREE.MeshStandardMaterial({ color: '#efebe3', roughness: 0.8 });
   M.sill = new THREE.MeshPhysicalMaterial({ color: '#e4dccd', roughness: 0.3, clearcoat: 0.3 });
   M.exterior = new THREE.MeshStandardMaterial({ color: '#d8d3c9', roughness: 0.95 });
@@ -223,7 +232,7 @@ export function initShared() {
   M.frame = new THREE.MeshStandardMaterial({ color: '#efede8', roughness: 0.45 });
   M.frontDoor = new THREE.MeshStandardMaterial({ color: '#4b4a47', metalness: 0.5, roughness: 0.45 });
   M.ac = new THREE.MeshStandardMaterial({ color: '#f5f5f2', roughness: 0.35 });
-  M.acVent = new THREE.MeshStandardMaterial({ color: '#9aa0a3', roughness: 0.5 });
+  M.acVent = new THREE.MeshStandardMaterial({ color: '#dcdcd8', roughness: 0.5 });
   M.highlight = new THREE.MeshBasicMaterial({ color: '#ffb547', transparent: true, opacity: 0.35, depthWrite: false });
   M.sheet = new THREE.MeshPhysicalMaterial({ color: '#efe9de', roughness: 0.95, sheen: 0.3, sheenColor: new THREE.Color('#ffffff') });
   M.balFloor = null; // arch 에서 생성
@@ -231,20 +240,25 @@ export function initShared() {
   for (const k of Object.keys(FABRICS)) M.fabric[k] = fabricMat(k);
   M.door = new THREE.MeshStandardMaterial(); // 문 필름(사용자 변경)
   M.base = new THREE.MeshStandardMaterial(); // 걸레받이
-  M.cabinet = new THREE.MeshStandardMaterial(); // 주방 가구 도어
+  M.cabinet = new THREE.MeshStandardMaterial(); // 주방 하부장
+  M.cabinetUp = new THREE.MeshStandardMaterial(); // 주방 상부장·키큰장
   M.floor = new THREE.MeshPhysicalMaterial({ specularIntensity: 0.5, envMapIntensity: 0.5 });
   M.wall = {};
-  for (const r of ['living', 'kitchen', 'master', 'music', 'studio', 'closet', 'entry']) M.wall[r] = new THREE.MeshStandardMaterial({ roughness: 0.9 });
+  for (const r of ['living', 'kitchen', 'master', 'masterAccent', 'music', 'studio', 'closet', 'entry']) M.wall[r] = new THREE.MeshStandardMaterial({ roughness: 0.9 });
   M.bathWall = new THREE.MeshPhysicalMaterial({ clearcoat: 0.6 });
   const tile = wallpaper({ kind: 'tile', color: '#eee', size: 0.6 });
   M.bathWall.map = tile.map; M.bathWall.normalMap = tile.normalMap; M.bathWall.roughness = 0.2;
   tile.map.repeat.set(1 / 0.6, 1 / 0.6); tile.normalMap.repeat.set(1 / 0.6, 1 / 0.6);
+  // 주방 미드웨이: 손맛 나는 정사각 유광 타일
+  M.zellige = new THREE.MeshPhysicalMaterial({ clearcoat: 0.5, clearcoatRoughness: 0.2 });
+  const zt = tileFloor({ color: [42, 26, 88], tile: 100, size: 0.8, gloss: 0.22, joint: '#d8d0c0', s: 17, vary: 5 });
+  for (const k of ['map', 'normalMap', 'roughnessMap']) { M.zellige[k] = zt[k]; zt[k].repeat.set(1 / 0.8, 1 / 0.8); }
   M.balFloor = new THREE.MeshStandardMaterial({ color: '#efe6d6' });
   ph('floor_tiles_04').then((t) => { Object.assign(M.balFloor, t); M.balFloor.roughness = 1; done(M.balFloor); });
   M.hexFloor = new THREE.MeshStandardMaterial();
-  const ht = tileFloor({ hex: true, tile: 220, size: 0.66, color: ['#e9e4da', '#dcd6ca', '#8f8a82'], joint: '#b8b0a2' });
+  const ht = tileFloor({ hex: true, tile: 220, size: 0.66, color: ['#ece6da', '#e6dfd1', '#ded5c4', '#c9bda8'], joint: '#cfc6b6' });
   for (const k of ['map', 'normalMap', 'roughnessMap']) { M.hexFloor[k] = ht[k]; ht[k].repeat.set(1 / 0.66, 1 / 0.66); }
   M.bathFloor = new THREE.MeshStandardMaterial();
-  const bf = tileFloor({ color: [30, 6, 62], tile: 300, size: 0.9, joint: '#8f887e' });
+  const bf = tileFloor({ color: [36, 10, 70], tile: 300, size: 0.9, joint: '#8f887e' });
   for (const k of ['map', 'normalMap', 'roughnessMap']) { M.bathFloor[k] = bf[k]; bf[k].repeat.set(1 / 0.9, 1 / 0.9); }
 }

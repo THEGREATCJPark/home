@@ -24,6 +24,9 @@
 - **실사 렌더**: [three-gpu-pathtracer](https://github.com/gkjohnson/three-gpu-pathtracer)로 브라우저에서 경로 추적(Cycles와 같은 방식).
 - **내보내기**: PNG, GLB(Blender·Unity·Unreal에서 열기).
 
+## 업체 전달용 PPT
+`proposal/예당마을82_인테리어시안.pptx` — `node proposal/build-deck.mjs`로 다시 만듭니다(`pptxgenjs` 필요). 도면은 `src/plan.js` 데이터로 그린 편집 가능한 도형입니다.
+
 ## 개발
 ```bash
 npm install

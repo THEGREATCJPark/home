@@ -48,6 +48,7 @@ const isInterior = (info) => !['outside', 'none', 'bath'].includes(info.room);
 
 export function buildArch(exp, opts = {}) {
   const wallH = (opts.cutaway ? 1100 : CEIL) / 1000;
+  const shown = WALLS.filter((w) => !w.show || w.show(exp));
   const root = new THREE.Group();
   root.name = 'arch';
   const ceilings = new THREE.Group(); ceilings.name = 'ceilings';
@@ -82,31 +83,73 @@ export function buildArch(exp, opts = {}) {
   }
   // 슬래브 바닥(구조체 아래 어두운 판) — 빈틈 가림
   {
-    const s = new THREE.Mesh(new THREE.BoxGeometry(W / 1000 + 0.4, 0.2, H / 1000 + 0.4), new THREE.MeshStandardMaterial({ color: '#cfc8bb', roughness: 1 }));
-    s.position.set(0, -0.26, 0); s.receiveShadow = true; root.add(s);
+    // 배경과 이어지는 바닥에 그림자만 떨어뜨린다(모형 사진 느낌)
+    const s = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), new THREE.ShadowMaterial({ opacity: 0.22, color: '#3a2f22' }));
+    s.rotation.x = -Math.PI / 2; s.position.y = -0.17; s.receiveShadow = true; s.userData.ground = true; root.add(s);
   }
 
   // ── 구조 기둥(검은 사각형)
   for (const p of PILLARS) {
     const a = toW(p[0], p[1]), b = toW(p[2], p[3]);
-    const m = new THREE.Mesh(new THREE.BoxGeometry(Math.abs(a.x - b.x), wallH, Math.abs(a.y - b.y)), M.pillar);
+    const m = new THREE.Mesh(new THREE.BoxGeometry(Math.abs(a.x - b.x), wallH, Math.abs(a.y - b.y)), null);
     m.position.set((a.x + b.x) / 2, wallH / 2, (a.y + b.y) / 2);
+    // 옆면은 그 방 벽지로 마감, 윗면만 어둡게 남겨 철거 불가 구조체임을 표시
+    const face = wallFaceMat(zoneInfo((p[0] + p[2]) / 2, (p[1] + p[3]) / 2, exp));
+    m.material = [face, face, M.pillar, M.pillar, face, face];
+    worldUV(m);
     m.castShadow = m.receiveShadow = true;
     m.userData.label = '철거 불가 구조체';
     root.add(m);
   }
 
   // ── 벽
-  for (const wd of WALLS) {
-    if (wd.show && !wd.show(exp)) continue;
-    buildWall(root, wd, exp, wallH, glass);
+  for (const wd of shown) buildWall(root, wd, exp, wallH, glass, shown, ceilings);
+
+  // ── 매입 다운라이트(실내 시점에서만)
+  for (const [x, y, lit] of DOWNLIGHTS) {
+    const p = toW(x, y), yc = CEIL / 1000;
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.042, 0.007, 8, 28), M.frame);
+    ring.rotation.x = Math.PI / 2; ring.position.set(p.x, yc - 0.002, p.y);
+    const disc = new THREE.Mesh(new THREE.CircleGeometry(0.038, 24), M.downlight);
+    disc.rotation.x = Math.PI / 2; disc.position.set(p.x, yc - 0.003, p.y);
+    ceilings.add(ring, disc);
+    if (lit) {
+      const l = new THREE.PointLight('#fff0df', lit, 5.5, 2);
+      l.position.set(p.x, yc - 0.35, p.y);
+      l.userData.lamp = true; l.userData.base = lit; l.userData.down = true;
+      ceilings.add(l);
+    }
   }
 
   root.add(ceilings);
   return { root, ceilings, glass, lights };
 }
 
-function buildWall(root, wd, exp, wallH, glass) {
+// 매입등 위치 [x, y, 광원 세기(없으면 기구만)]
+const DOWNLIGHTS = [
+  [4700, 7900], [6900, 7900], [4700, 9900], [6900, 9900], [5850, 10900, 0.8], [5850, 7600, 0.7],
+  [4610, 3500], [4610, 4900, 0.7], [4610, 6200], [3150, 3400, 0.5],
+  [6750, 5450, 0.5], [7450, 5450], [8400, 5900, 0.7], [9600, 6200],
+  [1000, 7450], [2900, 8300, 0.6], [2900, 9500],
+  [9300, 7950], [10300, 8900, 0.8], [9000, 10500, 0.7],
+  [4900, 2200], [7300, 1500, 0.5],
+  [3000, 5700, 0.7], [1300, 6000, 0.6], [10700, 6500, 0.6], [6500, 3300, 0.4],
+];
+
+// 벽 끝 연장 길이: 만나는 벽 안쪽에서 끝나게 해 이음새가 튀어나오거나 겹쳐 보이지 않게 한다
+function endExt(wd, pt, shown) {
+  const horiz = wd.a[1] === wd.b[1];
+  let best = null;
+  for (const o of shown) {
+    if (o === wd || (o.a[1] === o.b[1]) === horiz) continue;
+    const [k, c] = horiz ? [1, 0] : [0, 1];
+    if (Math.abs(o.a[c] - pt[c]) > 5 || pt[k] < o.a[k] - 5 || pt[k] > o.b[k] + 5) continue;
+    best = Math.max(best ?? 0, o.t / 2000 - 0.003);
+  }
+  return best ?? 0.04;
+}
+
+function buildWall(root, wd, exp, wallH, glass, shown, ceilings) {
   const horiz = wd.a[1] === wd.b[1];
   const p0 = toW(...wd.a), p1 = toW(...wd.b);
   const dir = new THREE.Vector2().subVectors(p1, p0);
@@ -117,7 +160,7 @@ function buildWall(root, wd, exp, wallH, glass) {
   const nrm = new THREE.Vector2(Math.sin(theta), Math.cos(theta));
   const start = horiz ? wd.a[0] : wd.a[1];
   const ops = (wd.ops || []).map((o) => ({ ...o, u0: (o.s - start) / 1000, u1: (o.e - start) / 1000 })).sort((a, b) => a.u0 - b.u0);
-  const ext = t / 2;
+  const ext0 = endExt(wd, wd.a, shown), ext1 = endExt(wd, wd.b, shown);
 
   // 양쪽 면이 어느 방인지
   const sideInfo = (sgn, u) => {
@@ -145,7 +188,11 @@ function buildWall(root, wd, exp, wallH, glass) {
     const infoP = sideInfo(1, um), infoN = sideInfo(-1, um);
     const top = y1 < wallH - 0.01 ? M.sill : M.cap;
     const bottom = y0 > 0.01 ? M.reveal : M.cap;
-    const mats = [M.reveal, M.reveal, top, bottom, wallFaceMat(infoP), wallFaceMat(infoN)];
+    // 벽 끝단·창 옆면도 방 벽지로 감싼다
+    const inner = [infoP, infoN].find((i) => isInterior(i) && !['balcony', 'utility'].includes(i.room));
+    const side = inner ? wallFaceMat(inner) : M.reveal;
+    const face = (i) => (i.room === 'master' && wd.a[0] === 0 && wd.b[0] === 0 ? M.wall.masterAccent : wallFaceMat(i));
+    const mats = [side, side, top, bottom, face(infoP), face(infoN)];
     const m = new THREE.Mesh(g, mats);
     const c = p0.clone().addScaledVector(dir, um);
     m.position.set(c.x, (y0 + y1) / 2, c.y);
@@ -154,6 +201,18 @@ function buildWall(root, wd, exp, wallH, glass) {
     m.userData.wall = wd.kind;
     worldUV(m);
     root.add(m);
+    // 천장 몰딩(2단) — 천장과 함께 실내 시점에서만 보인다
+    if (y1 > wallH - 0.01 && wallH > 2) {
+      for (const [sgn, info] of [[1, infoP], [-1, infoN]]) {
+        if (!isInterior(info) || ['balcony', 'utility', 'studio'].includes(info.room)) continue;
+        for (const [mh, md] of [[0.055, 0.016], [0.022, 0.04]]) {
+          const b = new THREE.Mesh(new THREE.BoxGeometry(len, mh, md), M.trim);
+          const bc = c.clone().addScaledVector(nrm, sgn * (t / 2 + md / 2));
+          b.position.set(bc.x, wallH - mh / 2, bc.y); b.rotation.y = theta; b.receiveShadow = true;
+          ceilings.add(b);
+        }
+      }
+    }
     // 걸레받이(실내 쪽 면만)
     if (y0 < 0.01) {
       for (const [sgn, info] of [[1, infoP], [-1, infoN]]) {
@@ -167,8 +226,8 @@ function buildWall(root, wd, exp, wallH, glass) {
     }
   };
 
-  let u = -ext;
-  const Lx = L + ext;
+  let u = -ext0;
+  const Lx = L + ext1;
   for (const o of ops) {
     piece(u, o.u0, 0, wallH);
     const sill = o.sill / 1000, head = Math.min(o.head / 1000, wallH);
@@ -229,7 +288,13 @@ function buildOpening(root, o, p0, dir, nrm, theta, t, sill, head, glass, wd) {
     }
   } else if (o.type === 'door' || o.type === 'front') {
     const fm = o.type === 'front' ? M.frontDoor : M.door;
-    const jw = 0.05, jd = t + 0.03;
+    const jw = 0.05, jd = t + 0.012;
+    // 문선(케이싱)
+    if (o.type === 'door') for (const sz of [1, -1]) {
+      const z = sz * (t / 2 + 0.009), cw = 0.065;
+      for (const sx of [1, -1]) addBox(g, cw, h + 0.03, 0.018, fm, sx * (w / 2 + 0.012), (h + 0.03) / 2, z, false);
+      addBox(g, w + 0.024 + cw, cw, 0.022, fm, 0, h + 0.012, z, false);
+    }
     addBox(g, jw, h, jd, fm, -w / 2 + jw / 2, h / 2, 0);
     addBox(g, jw, h, jd, fm, w / 2 - jw / 2, h / 2, 0);
     addBox(g, w, jw, jd, fm, 0, h - jw / 2, 0);
@@ -251,7 +316,12 @@ function buildOpening(root, o, p0, dir, nrm, theta, t, sill, head, glass, wd) {
     } else if (o.type === 'door') {
       // 판넬 몰딩(빈티지 4판 도어)
       for (const sz of [1, -1]) for (const [py, ph] of [[0.55, 0.75], [1.45, 0.85]]) {
-        addBox(leaf, lw * 0.7, ph, 0.006, fm, -hingeSign * lw / 2, py + 0.05, sz * (lt / 2 + 0.003), false);
+        // 얇은 몰딩으로 두른 클래식 패널
+        const pw = lw * 0.68, mx = -hingeSign * lw / 2, my = py + 0.05, mz = sz * (lt / 2 + 0.005), b = 0.02;
+        for (const q of [1, -1]) {
+          addBox(leaf, pw, b, 0.01, fm, mx, my + q * (ph / 2 - b / 2), mz, false);
+          addBox(leaf, b, ph - 2 * b, 0.01, fm, mx + q * (pw / 2 - b / 2), my, mz, false);
+        }
       }
     }
     // 손잡이

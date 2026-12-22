@@ -1,7 +1,7 @@
 // 절차적 가구 라이브러리. 모든 가구는 바닥 중심이 원점, 정면이 로컬 +z.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import { M } from './mats.js';
+import { M, texEvents as texReady } from './mats.js';
 import { rug as rugTex, artwork, bookSpines, srand, rnd } from './tex.js';
 
 // 박스 면마다 실제 치수(m)로 UV를 맞춰 결이 늘어나지 않게
@@ -57,7 +57,7 @@ function legs(p, w, d, h, mat, inset = 0.05, r = 0.018, taper = 0.7) {
   }
 }
 
-function lampLight(p, x, y, z, intensity = 1, dist = 4.5, color = '#ffb46b') {
+function lampLight(p, x, y, z, intensity = 1, dist = 4.5, color = '#ffe0c0') {
   const l = new THREE.PointLight(color, intensity, dist, 2);
   l.position.set(x, y, z);
   l.userData.lamp = true; l.userData.base = intensity;
@@ -332,22 +332,101 @@ export function artFrame({ w = 0.5, h = 0.65, kind = 'botanical', s = 1 } = {}) 
   return g;
 }
 
-export function curtain({ w = 2, h = 2.25, color = '#e9e1cf' } = {}) {
+export function curtain({ w = 2, h = 2.285, color = '#d8cbb2', velvet = false } = {}) {
+  // 천장 레일 커튼: 창 전체를 덮는 쉬어 + 양옆에 모은 암막(velvet 이면 전체를 덮는 방음 커튼)
   const g = new THREE.Group();
-  const mat = new THREE.MeshPhysicalMaterial({ color, roughness: 0.95, sheen: 0.4, sheenColor: new THREE.Color('#fff'), side: THREE.DoubleSide, transparent: true, opacity: 0.92 });
-  for (const sx of [-1, 1]) {
-    const pw = w * 0.22;
-    const geo = new THREE.PlaneGeometry(pw, h - 0.05, 24, 1);
+  const mat = new THREE.MeshPhysicalMaterial({ color, roughness: 0.95, sheen: 0.35, sheenColor: new THREE.Color('#fff'), side: THREE.DoubleSide });
+  const cloth = (pw, pleat, amp, m, x, z, seed) => {
+    const seg = Math.max(24, Math.round(pw / pleat * 8));
+    const geo = new THREE.PlaneGeometry(pw, h, seg, 6);
     const pos = geo.attributes.position;
-    for (let i = 0; i < pos.count; i++) pos.setZ(i, Math.sin(pos.getX(i) / pw * Math.PI * 7) * 0.035);
+    for (let i = 0; i < pos.count; i++) {
+      const px = pos.getX(i), t = 0.5 - pos.getY(i) / h; // 0 위 → 1 아래
+      const k = px / pleat * Math.PI * 2;
+      pos.setZ(i, (Math.sin(k + Math.sin(px * 5 + seed) * 0.7) + 0.25 * Math.sin(k * 0.37 + seed)) * amp * (0.65 + 0.5 * t));
+      pos.setX(i, px + Math.cos(k) * amp * 0.25);
+    }
     geo.computeVertexNormals();
-    const m = new THREE.Mesh(geo, mat);
-    m.position.set(sx * (w / 2 - pw / 2), h / 2 - 0.02, 0);
-    m.castShadow = true;
-    g.add(m);
+    const o = new THREE.Mesh(geo, m);
+    o.position.set(x, h / 2 + 0.006, z);
+    o.castShadow = m !== M.sheer; o.receiveShadow = true;
+    g.add(o);
+  };
+  if (velvet) cloth(w, 0.13, 0.035, mat, 0, 0, 1);
+  else {
+    cloth(w, 0.09, 0.016, M.sheer, 0, -0.035, 2);
+    const pw = Math.min(0.42, w * 0.17);
+    for (const sx of [-1, 1]) cloth(pw, 0.085, 0.036, mat, sx * (w / 2 - pw / 2), 0.045, sx);
   }
-  C(g, 0.012, 0.012, w + 0.2, M.brass, 0, 0, 0, 8).rotation.z = Math.PI / 2;
-  g.children[g.children.length - 1].position.set(0, h, 0);
+  Bf(g, w + 0.06, 0.014, 0.12, M.trim, 0, h, 0);
+  return g;
+}
+
+// 템바보드(세로 살) 아트월: 뒤판 + 오크 살 + 양옆 간접조명
+export function slatWall({ w = 2.2, h = 2.22 } = {}) {
+  const g = new THREE.Group();
+  Bf(g, w, h, 0.012, M.fabric.charcoal, 0, 0, 0.006);
+  const n = Math.round(w / 0.036);
+  for (let i = 0; i < n; i++) Bf(g, 0.024, h, 0.02, M.oak, -w / 2 + (i + 0.5) * w / n, 0, 0.022);
+  for (const sx of [-1, 1]) { const l = Bf(g, 0.008, h, 0.01, M.led, sx * (w / 2 + 0.005), 0, 0.006); l.castShadow = false; }
+  lampLight(g, 0, 1.75, 0.35, 0.45, 3);
+  return g;
+}
+
+// 3연동 중문: 슬림 브론즈 프레임 + 모루유리
+export function midDoor({ w = 1.65, h = 2.28 } = {}) {
+  const g = new THREE.Group();
+  const f = M.bronze;
+  Bf(g, w, 0.05, 0.12, f, 0, h - 0.05, 0);
+  for (const sx of [-1, 1]) Bf(g, 0.03, h, 0.12, f, sx * (w / 2 - 0.015), 0, 0);
+  Bf(g, w, 0.006, 0.1, f, 0, 0, 0);
+  const pw = (w - 0.06) / 3 + 0.03, ph = h - 0.06;
+  [[-1, -0.036], [-0.62, 0], [-0.24, 0.036]].forEach(([k, z]) => {
+    const p = new THREE.Group(); p.position.set(k * (w / 2 - 0.03 - pw / 2), 0.008, z); g.add(p);
+    const b = 0.028, mid = 0.72;
+    for (const sx of [-1, 1]) Bf(p, b, ph, 0.026, f, sx * (pw - b) / 2, 0, 0);
+    for (const y of [0, mid, ph - b]) Bf(p, pw, b, 0.026, f, 0, y, 0);
+    for (const [y0, y1] of [[b, mid], [mid + b, ph - b]]) {
+      const gl = Bf(p, pw - 2 * b, y1 - y0, 0.006, M.fluted, 0, y0, 0);
+      gl.userData.glass = true; gl.castShadow = false;
+    }
+  });
+  return g;
+}
+
+// 두툼한 리넨 이불: 매트리스를 덮고 양옆·발치로 흘러내린다
+export function duvet({ w = 1.86, l = 1.45, drop = 0.24 } = {}) {
+  const g = new THREE.Group();
+  const nx = 90, nz = 80, W2 = w + drop * 2, L2 = l + drop;
+  const geo = new THREE.PlaneGeometry(W2, L2, nx, nz);
+  const pos = geo.attributes.position;
+  const over = (d) => { // 모서리를 둥글게 넘기는 단면: [수평, 낙차]
+    const R = 0.05, q = R * Math.PI / 2;
+    if (d <= 0) return [d, 0];
+    if (d < q) return [R * Math.sin(d / R), R * (1 - Math.cos(d / R))];
+    return [R, R + d - q];
+  };
+  for (let i = 0; i < pos.count; i++) {
+    const px = pos.getX(i), pz = -pos.getY(i) + L2 / 2; // pz: 0(머리)~L2(발치)
+    const [ox, dx] = over(Math.abs(px) - w / 2), [oz, dz] = over(pz - l);
+    const x = Math.sign(px) * (w / 2 + ox), z = l + oz;
+    const down = Math.max(dx, dz);
+    const puff = 0.05 * Math.min(1, pz / 0.12) * (down > 0 ? Math.max(0, 1 - down * 6) : 1);
+    const wr = 0.011 * Math.sin(px * 7 + Math.sin(pz * 5) * 1.7) * Math.sin(pz * 4.3 + px * 2)
+      + 0.006 * Math.sin(px * 17 + pz * 11 + Math.sin(px * 6)) + 0.004 * Math.sin(pz * 26 - px * 9);
+    const wave = down > 0.05 ? 0.014 * Math.sin((dx > dz ? pz : px) * 21) * Math.min(1, (down - 0.05) * 6) : 0;
+    pos.setXYZ(i, x + (dx > dz ? Math.sign(px) * (wave + 0.012) : 0), puff + wr - down, z + (dz >= dx && dz > 0 ? wave + 0.012 : 0));
+  }
+  geo.computeVertexNormals();
+  const uv = geo.attributes.uv;
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * W2, uv.getY(i) * L2);
+  const mat = M.fabric.linen.clone(); mat.side = THREE.DoubleSide;
+  // clone 시점에 텍스처가 아직 없을 수 있어 원본과 맵을 맞춘다
+  const m = new THREE.Mesh(geo, mat);
+  if (!mat.map) texReady.addEventListener('load', () => { if (!mat.map && M.fabric.linen.map) { for (const k of ['map', 'normalMap', 'roughnessMap']) mat[k] = M.fabric.linen[k]; mat.needsUpdate = true; } });
+  m.castShadow = m.receiveShadow = true; m.position.z = -l / 2; g.add(m);
+  // 접어 넘긴 윗단
+  Bf(g, w + 0.03, 0.06, 0.3, M.fabric.oat, 0, 0.022, -l / 2 + 0.14, 0.028);
   return g;
 }
 
@@ -392,7 +471,11 @@ export function desk({ w = 1.6, d = 0.7, dual = true, lamp = true, studio = fals
     Bf(g, 0.06, 0.025, 0.1, M.black, 0.32, 0.743, 0.1, 0.01);
   }
   Bf(g, 0.9, 0.003, 0.38, new THREE.MeshStandardMaterial({ color: '#4b4038', roughness: 1 }), 0, 0.74, 0.06);
-  if (lamp) {
+  if (lamp && studio) {
+    B(g, 0.5, 0.018, 0.03, M.blackMetal, 0, 1.262, -d / 2 + 0.235);
+    const l = B(g, 0.47, 0.004, 0.02, M.led, 0, 1.251, -d / 2 + 0.237); l.castShadow = false;
+    lampLight(g, 0, 1.2, -d / 2 + 0.4, 0.6, 3);
+  } else if (lamp) {
     const lx = studio ? -w / 2 + 0.12 : w / 2 - 0.15;
     C(g, 0.07, 0.07, 0.015, M.brass, lx, 0.74, -d / 2 + 0.15, 20);
     const arm = C(g, 0.008, 0.008, 0.45, M.brass, lx, 0.755, -d / 2 + 0.15, 8); arm.rotation.x = 0.35;
@@ -413,7 +496,7 @@ export function speaker() {
 }
 
 // ── 녹음실 흡음재
-export function acousticWall({ w = 1.2, h = 1.2, cols = 2, rows = 2, colors = ['olive', 'oat', 'charcoal', 'rust'], s = 0 } = {}) {
+export function acousticWall({ w = 1.2, h = 1.2, cols = 2, rows = 2, colors = ['oat', 'olive', 'oat', 'stone'], s = 0 } = {}) {
   const g = new THREE.Group();
   const gap = 0.03, pw = (w - gap * (cols - 1)) / cols, ph = (h - gap * (rows - 1)) / rows;
   for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
@@ -466,7 +549,7 @@ export function micStand() {
   const ring = new THREE.Mesh(new THREE.TorusGeometry(0.075, 0.006, 8, 32), M.blackMetal); ring.position.set(0, 1.55, 0.15); g.add(ring);
   const mesh = new THREE.Mesh(new THREE.CircleGeometry(0.072, 32), new THREE.MeshStandardMaterial({ color: '#111', transparent: true, opacity: 0.55, side: THREE.DoubleSide }));
   mesh.position.set(0, 1.55, 0.15); g.add(mesh);
-  const shield = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.32, 28, 1, true, Math.PI / 2, Math.PI), new THREE.MeshStandardMaterial({ color: '#3d3b39', roughness: 1, side: THREE.DoubleSide }));
+  const shield = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.32, 28, 1, true, Math.PI / 2, Math.PI), new THREE.MeshStandardMaterial({ color: '#232321', roughness: 1, side: THREE.DoubleSide }));
   shield.position.set(0, 1.52, 0.02); shield.castShadow = true; g.add(shield);
   const hp = new THREE.Mesh(new THREE.TorusGeometry(0.08, 0.012, 8, 24, Math.PI), M.black); hp.position.set(0.05, 1.25, -0.02); hp.rotation.y = Math.PI / 2; g.add(hp);
   return g;
@@ -534,6 +617,24 @@ export function piano({ w = 1.42 } = {}) {
 }
 
 // ── 옷방
+const garmentCache = new Map();
+// 옷걸이에 걸린 상의·코트 실루엣(옆에서 본 어깨 경사와 소매)
+function garmentGeo(len) {
+  const key = Math.round(len * 10);
+  if (garmentCache.has(key)) return garmentCache.get(key);
+  const L = key / 10, sh = new THREE.Shape();
+  sh.moveTo(-0.05, 0); sh.quadraticCurveTo(0, -0.035, 0.05, 0);
+  sh.lineTo(0.18, -0.055); sh.quadraticCurveTo(0.215, -0.075, 0.225, -0.13);
+  sh.lineTo(0.25, -0.5); sh.lineTo(0.185, -0.51); sh.lineTo(0.178, -0.3);
+  sh.lineTo(0.19, -L); sh.lineTo(-0.19, -L);
+  sh.lineTo(-0.178, -0.3); sh.lineTo(-0.185, -0.51); sh.lineTo(-0.25, -0.5);
+  sh.lineTo(-0.225, -0.13); sh.quadraticCurveTo(-0.215, -0.075, -0.18, -0.055); sh.lineTo(-0.05, 0);
+  const g = new THREE.ExtrudeGeometry(sh, { depth: 0.012, bevelEnabled: true, bevelThickness: 0.011, bevelSize: 0.008, bevelSegments: 2, curveSegments: 5 });
+  g.translate(0, 0, -0.006); g.rotateY(Math.PI / 2);
+  garmentCache.set(key, g);
+  return g;
+}
+
 export function wardrobe({ w = 2.4, d = 0.6, h = 2.25, open = false, s = 2 } = {}) {
   const g = new THREE.Group();
   const t = 0.02;
@@ -554,17 +655,25 @@ export function wardrobe({ w = 2.4, d = 0.6, h = 2.25, open = false, s = 2 } = {
       B(g, 0.1, 0.012, 0.02, M.brass, x0 + uw / 2 - 0.01, 0.25, d / 2 + 0.006);
       const rod = C(g, 0.012, 0.012, uw - 0.04, M.brass, x0 + uw / 2, 0, 0, 8);
       rod.rotation.z = Math.PI / 2; rod.position.y = 1.78;
-      const garmentMats = ['linen', 'olive', 'navy', 'rust', 'oat', 'charcoal', 'mustard', 'linen'].map((k) => M.fabric[k]);
-      let x = x0 + 0.05;
-      while (x < x0 + uw - 0.06) {
-        const cw = 0.04 + rnd() * 0.03, ch = 0.7 + rnd() * 0.45;
-        const cm = garmentMats[Math.floor(rnd() * garmentMats.length)];
-        B(g, cw, ch, 0.44, cm, x, 1.76 - ch / 2, 0, 0.015);
-        x += cw + 0.008;
+      // 밝은 색 → 어두운 색으로 정돈해 건다
+      const order = ['linen', 'linen', 'oat', 'oat', 'camel', 'stone', 'olive', 'navy', 'charcoal'];
+      const n = Math.floor((uw - 0.14) / 0.052), long = u % 2 === (s % 2);
+      for (let i = 0; i < n; i++) {
+        const x = x0 + 0.06 + (i + 0.5) * (uw - 0.14) / n + (rnd() - 0.5) * 0.01;
+        const k = order[Math.min(order.length - 1, Math.floor((i / n) * order.length + rnd() * 0.9))];
+        const m = new THREE.Mesh(garmentGeo((long ? 0.95 : 0.7) + rnd() * 0.25), M.fabric[k]);
+        m.position.set(x, 1.705, 0); m.rotation.y = (rnd() - 0.5) * 0.16;
+        m.castShadow = m.receiveShadow = true; g.add(m);
+        const hook = new THREE.Mesh(new THREE.TorusGeometry(0.018, 0.0022, 5, 12, Math.PI * 1.3), M.brass);
+        hook.position.set(x, 1.778, 0); hook.rotation.y = Math.PI / 2; g.add(hook);
+        C(g, 0.0022, 0.0022, 0.06, M.brass, x, 1.7, 0, 5);
       }
-      // 상부 박스·접은 옷
-      Bf(g, uw * 0.6, 0.12, d * 0.7, M.fabric.oat, x0 + uw / 2, 1.87, 0, 0.02);
-      Bf(g, uw * 0.5, 0.1, d * 0.6, M.fabric.navy, x0 + uw / 2, 1.99, 0, 0.02);
+      // 상부 수납 상자 2개
+      for (const q of [-1, 1]) {
+        const bx = x0 + uw / 2 + q * uw * 0.22;
+        Bf(g, uw * 0.38, 0.22, d * 0.72, M.fabric.oat, bx, 1.87, 0.02, 0.014);
+        B(g, 0.07, 0.03, 0.004, M.brass, bx, 1.98, 0.02 + d * 0.36 + 0.002);
+      }
     }
   } else {
     // 루버(살) 도어
@@ -591,9 +700,6 @@ export function drawerIsland({ w = 1.2, d = 0.6 } = {}) {
     B(g, w / 2 - 0.03, 0.23, 0.01, M.walnut, x, y, sz * (d / 2 + 0.004));
     B(g, 0.1, 0.012, 0.02, M.brass, x, y + 0.06, sz * (d / 2 + 0.016));
   }
-  // 시계·주얼리 트레이
-  Bf(g, 0.3, 0.03, 0.2, M.fabric.navy, 0.2, 0.92, 0, 0.01);
-  C(g, 0.06, 0.07, 0.15, M.ceramic, -0.35, 0.92, 0, 16);
   return g;
 }
 
@@ -610,12 +716,11 @@ export function bedDressing({ w = 1.9, l = 2.0 } = {}) {
 }
 
 export function tv() {
-  // 65" TV (스탠드 포함) — 실사 콘솔 위에 올린다
+  // 65" 벽걸이 TV (아래 모서리가 0)
   const g = new THREE.Group();
-  Bf(g, 1.45, 0.84, 0.03, M.black, 0, 0.08, 0, 0.005);
-  B(g, 1.43, 0.82, 0.002, M.screen, 0, 0.5, 0.016);
-  Bf(g, 0.4, 0.02, 0.2, M.black, 0, 0, 0.02);
-  Bf(g, 0.05, 0.08, 0.05, M.black, 0, 0, 0);
+  Bf(g, 1.45, 0.832, 0.028, M.black, 0, 0, 0, 0.004);
+  B(g, 1.436, 0.818, 0.002, M.screen, 0, 0.416, 0.0145);
+  Bf(g, 0.6, 0.4, 0.03, M.blackMetal, 0, 0.2, -0.028);
   return g;
 }
 
@@ -636,8 +741,6 @@ export function vanityTop({ d = 0.38 } = {}) {
   mm.scale.set(1, 1.25, 1); mm.position.set(0, 0.28, -d / 2 + 0.105); mm.rotation.x = -0.08; g.add(mm);
   C(g, 0.11, 0.11, 0.01, M.brass, -0.38, 0, 0.02, 24);
   for (let i = 0; i < 3; i++) C(g, 0.022, 0.028, 0.09 + i * 0.02, i === 1 ? M.glass : M.ceramic, -0.43 + i * 0.05, 0.01, 0.02, 12);
-  C(g, 0.045, 0.035, 0.14, M.terracotta, 0.4, 0, -0.05, 14);
-  plantSmall(g, 0.4, 0.14, -0.05);
   return g;
 }
 
@@ -677,12 +780,28 @@ export function floorMirror({ w = 0.6, h = 1.7 } = {}) {
 
 export function stool() {
   const g = new THREE.Group();
-  C(g, 0.2, 0.2, 0.08, M.fabric.mustard, 0, 0.38, 0, 24);
+  C(g, 0.2, 0.2, 0.08, M.fabric.oat, 0, 0.38, 0, 32);
   legs(g, 0.26, 0.26, 0.38, M.walnut, 0.02, 0.015);
   return g;
 }
 
 // ── 주방
+// 셰이커 도어: 평판 + 도드라진 테두리
+export function shaker(p, w, h, mat, x, y, z, rail = 0.055) {
+  const r = Math.min(rail, h * 0.22, w * 0.22), f = 0.007;
+  B(p, w, h, 0.016, mat, x, y, z);
+  for (const q of [1, -1]) {
+    B(p, w, r, f, mat, x, y + q * (h - r) / 2, z + 0.008 + f / 2);
+    B(p, r, h - 2 * r, f, mat, x + q * (w - r) / 2, y, z + 0.008 + f / 2);
+  }
+}
+function knob(p, x, y, z) {
+  const k = new THREE.Mesh(new THREE.SphereGeometry(0.013, 16, 12), M.brass);
+  k.position.set(x, y, z + 0.022); k.castShadow = true; p.add(k);
+  C(p, 0.006, 0.006, 0.018, M.brass, 0, 0, 0, 8).rotation.x = Math.PI / 2;
+  p.children[p.children.length - 1].position.set(x, y, z + 0.009);
+}
+
 const KH = 0.86, KD = 0.6;
 export function kitchenRun({ w, kind = 'drawer', upper = false, upperH = 0.75 } = {}) {
   const g = new THREE.Group();
@@ -692,8 +811,9 @@ export function kitchenRun({ w, kind = 'drawer', upper = false, upperH = 0.75 } 
   const front = (x, dw, n = 1, handle = true) => {
     for (let i = 0; i < n; i++) {
       const hh = doorH / n;
-      B(g, dw - 0.006, hh - 0.006, 0.018, M.cabinet, x, 0.1 + hh * i + hh / 2, KD / 2 - 0.02);
-      if (handle) B(g, Math.min(0.14, dw * 0.4), 0.012, 0.025, M.brass, x, 0.1 + hh * i + hh - 0.05, KD / 2 - 0.0);
+      shaker(g, dw - 0.006, hh - 0.006, M.cabinet, x, 0.1 + hh * i + hh / 2, KD / 2 - 0.02);
+      if (handle && n > 1) B(g, Math.min(0.14, dw * 0.4), 0.012, 0.022, M.brass, x, 0.1 + hh * i + hh / 2, KD / 2 + 0.006);
+      else if (handle) knob(g, x + (x < 0 ? 1 : -1) * (dw / 2 - 0.035), 0.1 + hh - 0.09, KD / 2 - 0.005);
     }
   };
   if (kind === 'drawer') front(0, w, 3);
@@ -703,16 +823,16 @@ export function kitchenRun({ w, kind = 'drawer', upper = false, upperH = 0.75 } 
   } else if (kind === 'cook') { front(0, w, 2); }
   else if (kind === 'dw') {
     // 식기세척기 600 (트루빌트인, 도어 패널 일체)
-    B(g, w - 0.006, doorH - 0.006, 0.018, M.cabinet, 0, 0.1 + doorH / 2, KD / 2 - 0.02);
-    B(g, w * 0.5, 0.012, 0.025, M.brass, 0, 0.1 + doorH - 0.06, KD / 2);
+    shaker(g, w - 0.006, doorH - 0.03, M.cabinet, 0, 0.1 + (doorH - 0.03) / 2, KD / 2 - 0.02);
+    B(g, w * 0.5, 0.012, 0.022, M.brass, 0, 0.1 + doorH - 0.058, KD / 2 + 0.006);
     B(g, w - 0.04, 0.025, 0.004, M.applianceDark, 0, KH - 0.06, KD / 2 - 0.009);
   } else if (kind === 'robot') {
     // 로봇청소기장: 하단 문턱 없음(바닥까지 개방) + 상부 수납
     Bf(g, w, 0.02, KD - 0.02, M.cabinet, 0, 0.42, -0.01);
-    for (const sx of [-1, 1]) Bf(g, 0.02, KH - 0.02, KD - 0.02, M.cabinet, sx * (w / 2 - 0.01), 0, -0.01);
-    Bf(g, w, KH - 0.44, KD - 0.02, M.cabinet, 0, 0.44, -0.01);
-    B(g, w - 0.006, KH - 0.48, 0.018, M.cabinet, 0, 0.44 + (KH - 0.48) / 2, KD / 2 - 0.02);
-    B(g, 0.12, 0.012, 0.025, M.brass, 0, KH - 0.1, KD / 2);
+    for (const sx of [-1, 1]) Bf(g, 0.02, KH - 0.035, KD - 0.02, M.cabinet, sx * (w / 2 - 0.01), 0, -0.01);
+    Bf(g, w, KH - 0.475, KD - 0.02, M.cabinet, 0, 0.44, -0.01);
+    shaker(g, w - 0.006, KH - 0.48, M.cabinet, 0, 0.44 + (KH - 0.48) / 2, KD / 2 - 0.02);
+    B(g, 0.14, 0.012, 0.022, M.brass, 0, 0.63, KD / 2 + 0.006);
     // 스테이션 + 로봇
     Bf(g, 0.4, 0.4, 0.42, M.applianceWhite, 0, 0, -0.08, 0.02);
     C(g, 0.17, 0.17, 0.1, M.applianceWhite, 0, 0, 0.18, 32);
@@ -721,6 +841,8 @@ export function kitchenRun({ w, kind = 'drawer', upper = false, upperH = 0.75 } 
   }
   // 상판
   Bf(g, w + 0.002, 0.03, KD + 0.02, M.counter, 0, KH - 0.03, 0, 0.003);
+  // 미드웨이 타일
+  Bf(g, w, kind === 'cook' ? 0.84 : 0.64, 0.01, M.zellige, 0, KH, -KD / 2 + 0.005);
   if (kind === 'sink') {
     const sinkW = Math.min(0.75, w - 0.1);
     B(g, sinkW, 0.002, 0.42, M.steel, 0, KH + 0.0005, 0.02);
@@ -737,15 +859,15 @@ export function kitchenRun({ w, kind = 'drawer', upper = false, upperH = 0.75 } 
   }
   if (upper) {
     const uy = 1.5;
-    Bf(g, w, upperH, 0.34, M.cabinet, 0, uy, -KD / 2 + 0.17);
+    Bf(g, w, upperH, 0.34, M.cabinetUp, 0, uy, -KD / 2 + 0.17);
     const doors = Math.max(1, Math.round(w / 0.45));
     for (let i = 0; i < doors; i++) {
       const dw = w / doors, x = -w / 2 + dw / 2 + i * dw;
-      B(g, dw - 0.006, upperH - 0.006, 0.018, M.cabinet, x, uy + upperH / 2, -KD / 2 + 0.35);
-      B(g, 0.012, 0.1, 0.025, M.brass, x + (i % 2 ? -1 : 1) * (dw / 2 - 0.04), uy + 0.08, -KD / 2 + 0.365);
+      shaker(g, dw - 0.006, upperH - 0.006, M.cabinetUp, x, uy + upperH / 2, -KD / 2 + 0.35);
+      knob(g, x + (i % 2 ? -1 : 1) * (dw / 2 - 0.03), uy + 0.07, -KD / 2 + 0.365);
     }
     // 하부 간접조명 라인
-    const led = B(g, w - 0.04, 0.008, 0.02, new THREE.MeshStandardMaterial({ color: '#fff', emissive: '#ffcf8f', emissiveIntensity: 1.2 }), 0, uy - 0.005, -KD / 2 + 0.3);
+    const led = B(g, w - 0.04, 0.008, 0.02, M.led, 0, uy - 0.005, -KD / 2 + 0.3);
     led.castShadow = false;
   }
   return g;
@@ -753,7 +875,8 @@ export function kitchenRun({ w, kind = 'drawer', upper = false, upperH = 0.75 } 
 
 export function hood({ w = 0.6 } = {}) {
   const g = new THREE.Group();
-  Bf(g, w, 0.4, 0.34, M.cabinet, 0, 1.75, -KD / 2 + 0.17);
+  Bf(g, w, 0.52, 0.34, M.cabinetUp, 0, 1.73, -KD / 2 + 0.17);
+  shaker(g, w - 0.006, 0.514, M.cabinetUp, 0, 1.99, -KD / 2 + 0.35);
   Bf(g, w, 0.06, 0.45, M.steel, 0, 1.69, -KD / 2 + 0.225);
   return g;
 }
@@ -763,9 +886,9 @@ export function fridgeCabinet() {
   const g = new THREE.Group();
   const iw = 0.93, ih = 1.9, d = 0.72, t = 0.025;
   const ow = iw + 2 * t;
-  for (const sx of [-1, 1]) Bf(g, t, 2.28, d, M.cabinet, sx * (ow / 2 - t / 2), 0, 0);
-  Bf(g, ow, 2.28 - ih, d, M.cabinet, 0, ih, 0);
-  for (const sx of [-1, 1]) B(g, ow / 2 - 0.006, 2.28 - ih - 0.01, 0.018, M.cabinet, sx * ow / 4, ih + (2.28 - ih) / 2, d / 2 + 0.009);
+  for (const sx of [-1, 1]) Bf(g, t, 2.28, d, M.cabinetUp, sx * (ow / 2 - t / 2), 0, 0);
+  Bf(g, ow, 2.28 - ih, d, M.cabinetUp, 0, ih, 0);
+  for (const sx of [-1, 1]) shaker(g, ow / 2 - 0.006, 2.28 - ih - 0.01, M.cabinetUp, sx * ow / 4, ih + (2.28 - ih) / 2, d / 2 + 0.009);
   const f = new THREE.Group(); f.position.z = -d / 2 + 0.697 / 2 + 0.01; g.add(f);
   Bf(f, 0.912, 1.853, 0.6, M.bespoke, 0, 0, -0.05, 0.01);
   // 4도어
@@ -781,8 +904,9 @@ export function fridgeCabinet() {
 
 export function pantry({ w = 0.4, d = 0.6 } = {}) {
   const g = new THREE.Group();
-  Bf(g, w, 2.28, d, M.cabinet, 0, 0, 0);
-  B(g, w - 0.006, 2.2, 0.018, M.cabinet, 0, 1.14, d / 2 + 0.009);
+  Bf(g, w, 2.28, d, M.cabinetUp, 0, 0, 0);
+  shaker(g, w - 0.006, 1.3, M.cabinetUp, 0, 1.61, d / 2 + 0.009);
+  shaker(g, w - 0.006, 0.84, M.cabinetUp, 0, 0.53, d / 2 + 0.009);
   B(g, 0.012, 0.25, 0.02, M.brass, -w / 2 + 0.05, 1.0, d / 2 + 0.025);
   return g;
 }
@@ -838,14 +962,15 @@ export function cafeCounter({ w = 1.9, d = 0.45 } = {}) {
   const n = Math.round(w / 0.45);
   for (let i = 0; i < n; i++) {
     const dw = w / n, x = -w / 2 + dw / 2 + i * dw;
-    B(g, dw - 0.006, 0.72, 0.018, M.cabinet, x, 0.46, d / 2 - 0.01);
-    B(g, 0.012, 0.1, 0.025, M.brass, x + (i % 2 ? -1 : 1) * (dw / 2 - 0.04), 0.7, d / 2);
+    shaker(g, dw - 0.006, 0.72, M.cabinet, x, 0.46, d / 2 - 0.01);
+    knob(g, x + (i % 2 ? -1 : 1) * (dw / 2 - 0.03), 0.74, d / 2 + 0.005);
   }
   Bf(g, w + 0.01, 0.03, d + 0.02, M.walnut, 0, 0.84, 0, 0.004);
+  Bf(g, w, 1.41, 0.01, M.zellige, 0, 0.87, -d / 2 + 0.005);
   // 오픈 선반 2단
   for (const y of [1.35, 1.75]) {
     Bf(g, w * 0.9, 0.03, 0.25, M.walnut, 0, y, -d / 2 + 0.125);
-    for (let i = 0; i < 6; i++) C(g, 0.04, 0.035, 0.1, i % 2 ? M.ceramic : M.terracotta, -w * 0.4 + i * w * 0.16, y + 0.03, -d / 2 + 0.12, 14);
+    for (let i = 0; i < 4; i++) C(g, 0.04, 0.035, 0.09, M.ceramic, -w * 0.4 + i * w * 0.16, y + 0.03, -d / 2 + 0.12, 14);
   }
   // 커피 머신·그라인더
   Bf(g, 0.32, 0.38, 0.36, M.steel, -w / 2 + 0.35, 0.87, 0, 0.02);
@@ -881,12 +1006,11 @@ export function shoeCabinet({ w = 1.2, d = 0.38 } = {}) {
   const n = Math.round(w / 0.4);
   for (let i = 0; i < n; i++) {
     const dw = w / n, x = -w / 2 + dw / 2 + i * dw;
-    B(g, dw - 0.006, 0.88, 0.018, M.door, x, 0.55, d / 2 + 0.009);
-    B(g, dw - 0.006, 0.98, 0.018, M.door, x, 1.78, d / 2 + 0.009);
+    shaker(g, dw - 0.006, 0.88, M.door, x, 0.55, d / 2 + 0.009);
+    shaker(g, dw - 0.006, 0.98, M.door, x, 1.78, d / 2 + 0.009);
   }
   // 오픈 니치: 간접조명 + 소품
-  const led = B(g, w - 0.06, 0.008, 0.02, new THREE.MeshStandardMaterial({ color: '#fff', emissive: '#ffcf8f', emissiveIntensity: 1.5 }), 0, 1.27, d / 2 - 0.05); led.castShadow = false;
-  C(g, 0.05, 0.06, 0.18, M.terracotta, -0.3, 1.02, 0, 16);
+  const led = B(g, w - 0.06, 0.008, 0.02, M.led, 0, 1.27, d / 2 - 0.05); led.castShadow = false;
   C(g, 0.08, 0.08, 0.01, M.brass, 0.2, 1.02, 0, 20);
   return g;
 }
@@ -930,11 +1054,12 @@ export function acCassette({ kind = '1way' } = {}) {
   const y = 2.3;
   if (kind === '4way') {
     Bf(g, 0.95, 0.03, 0.95, M.ac, 0, y - 0.03, 0, 0.008);
-    for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2; const v = B(g, 0.6, 0.004, 0.06, M.acVent, Math.sin(a) * 0.36, y - 0.032, Math.cos(a) * 0.36); v.rotation.y = a; }
-    B(g, 0.45, 0.003, 0.45, M.acVent, 0, y - 0.031, 0);
+    for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2; const v = B(g, 0.6, 0.004, 0.028, M.acSlot, Math.sin(a) * 0.36, y - 0.032, Math.cos(a) * 0.36); v.rotation.y = a; }
+    B(g, 0.47, 0.003, 0.47, M.acVent, 0, y - 0.031, 0);
+    for (let i = 0; i < 11; i++) B(g, 0.43, 0.003, 0.008, M.acSlot, 0, y - 0.033, -0.2 + i * 0.04);
   } else {
     Bf(g, 1.1, 0.03, 0.4, M.ac, 0, y - 0.03, 0, 0.008);
-    B(g, 0.95, 0.004, 0.07, M.acVent, 0, y - 0.032, 0.11);
+    B(g, 0.95, 0.004, 0.035, M.acSlot, 0, y - 0.032, 0.12);
     B(g, 0.95, 0.003, 0.14, M.acVent, 0, y - 0.031, -0.06);
   }
   g.userData.ceilingItem = true;
