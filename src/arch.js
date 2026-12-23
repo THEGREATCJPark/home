@@ -34,11 +34,12 @@ function zoneInfo(x, y, exp) {
   return { z, room: zoneRoom(z, exp), expanded: zoneExpanded(z, exp) };
 }
 
+let shell = false; // 골격 보기: 욕실·현관 타일, 몰딩, 매입등 없이 구조만
 function wallFaceMat(info) {
   switch (info.room) {
     case 'outside': return M.exterior;
     case 'balcony': case 'utility': return M.balconyWall;
-    case 'bath': return M.bathWall;
+    case 'bath': return shell ? M.balconyWall : M.bathWall;
     case 'none': return M.cap;
     default: return M.wall[info.room] || M.balconyWall;
   }
@@ -49,6 +50,7 @@ const isInterior = (info) => !['outside', 'none', 'bath'].includes(info.room);
 export function buildArch(exp, opts = {}) {
   const wallH = (opts.cutaway ? 1100 : CEIL) / 1000;
   const shown = WALLS.filter((w) => !w.show || w.show(exp));
+  shell = !!opts.shell;
   const root = new THREE.Group();
   root.name = 'arch';
   const ceilings = new THREE.Group(); ceilings.name = 'ceilings';
@@ -64,6 +66,7 @@ export function buildArch(exp, opts = {}) {
     else if (z.floor === 'bal') { mat = M.balFloor; level = -0.09; }
     else if (z.floor === 'hex') mat = M.hexFloor;
     else mat = M.bathFloor;
+    if (shell && mat !== M.floor) mat = M.cement;
     for (const r of z.rects) {
       const a = toW(r[0], r[1]), b = toW(r[2], r[3]);
       const w = Math.abs(a.x - b.x), d = Math.abs(a.y - b.y);
@@ -95,7 +98,7 @@ export function buildArch(exp, opts = {}) {
     m.position.set((a.x + b.x) / 2, wallH / 2, (a.y + b.y) / 2);
     // 옆면은 그 방 벽지로 마감, 윗면만 어둡게 남겨 철거 불가 구조체임을 표시
     const face = wallFaceMat(zoneInfo((p[0] + p[2]) / 2, (p[1] + p[3]) / 2, exp));
-    m.material = [face, face, M.pillar, M.pillar, face, face];
+    m.material = shell ? M.pillar : [face, face, M.pillar, M.pillar, face, face];
     worldUV(m);
     m.castShadow = m.receiveShadow = true;
     m.userData.label = '철거 불가 구조체';
@@ -112,7 +115,7 @@ export function buildArch(exp, opts = {}) {
     ring.rotation.x = Math.PI / 2; ring.position.set(p.x, yc - 0.002, p.y);
     const disc = new THREE.Mesh(new THREE.CircleGeometry(0.038, 24), M.downlight);
     disc.rotation.x = Math.PI / 2; disc.position.set(p.x, yc - 0.003, p.y);
-    ceilings.add(ring, disc);
+    if (!shell) ceilings.add(ring, disc);
     if (lit) {
       const l = new THREE.PointLight('#fff0df', lit, 5.5, 2);
       l.position.set(p.x, yc - 0.35, p.y);
@@ -186,7 +189,7 @@ function buildWall(root, wd, exp, wallH, glass, shown, ceilings) {
     const g = new THREE.BoxGeometry(len, hh, t);
     const um = (u0 + u1) / 2;
     const infoP = sideInfo(1, um), infoN = sideInfo(-1, um);
-    const top = y1 < wallH - 0.01 ? M.sill : M.cap;
+    const top = y1 < wallH - 0.01 ? M.sill : shell ? (wd.kind === 'demo' && wd.a[0] === 0 ? M.shellCap.part : M.shellCap[wd.kind] || M.shellCap.str) /* 안방 창 벽은 확장하지 않아 철거 대상이 아님 */ : M.cap;
     const bottom = y0 > 0.01 ? M.reveal : M.cap;
     // 벽 끝단·창 옆면도 방 벽지로 감싼다
     const inner = [infoP, infoN].find((i) => isInterior(i) && !['balcony', 'utility'].includes(i.room));
@@ -202,7 +205,7 @@ function buildWall(root, wd, exp, wallH, glass, shown, ceilings) {
     worldUV(m);
     root.add(m);
     // 천장 몰딩(2단) — 천장과 함께 실내 시점에서만 보인다
-    if (y1 > wallH - 0.01 && wallH > 2) {
+    if (!shell && y1 > wallH - 0.01 && wallH > 2) {
       for (const [sgn, info] of [[1, infoP], [-1, infoN]]) {
         if (!isInterior(info) || ['balcony', 'utility', 'studio'].includes(info.room)) continue;
         for (const [mh, md] of [[0.055, 0.016], [0.022, 0.04]]) {

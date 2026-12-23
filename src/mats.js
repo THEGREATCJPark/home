@@ -39,6 +39,13 @@ export function ph(id) {
 function done(mat) { mat.needsUpdate = true; texEvents.dispatchEvent(new Event('load')); }
 
 export const FLOORS = [
+  // 장판(시트 바닥재): 무늬는 살리고 요철은 약하게
+  { id: 'vinyl_oak', cat: '장판', name: '내추럴 오크', ph: 'laminate_floor_02', normal: 0.25, sw: '#b99a74' },
+  { id: 'vinyl_white', cat: '장판', name: '화이트 오크', gen: () => woodFloor({ base: [36, 18, 76], vary: 3, s: 31, darkness: 0.4, plankW: 180 }), normal: 0.15, sw: '#d3c7b2' },
+  { id: 'vinyl_greige', cat: '장판', name: '그레이지 오크', gen: () => woodFloor({ base: [32, 11, 60], vary: 3, s: 12, darkness: 0.45, plankW: 180 }), normal: 0.15, sw: '#a59a8b' },
+  { id: 'vinyl_honey', cat: '장판', name: '허니 오크', gen: () => woodFloor({ base: [33, 44, 58], vary: 4, s: 41, darkness: 0.55, plankW: 180 }), normal: 0.15, sw: '#c79c63' },
+  { id: 'vinyl_marble', cat: '장판', name: '크림 스톤', ph: 'marble_01', normal: 0.2, sw: '#d6c6a2' },
+  { id: 'vinyl_plain', cat: '장판', name: '웜 베이지 무지', ph: 'beige_wall_001', tint: '#d8c9b0', normal: 0.4, sw: '#d8c9b0' },
   { id: 'herring', cat: '원목마루', name: '헤링본 파케이', ph: 'herringbone_parquet', sw: '#a8703f' },
   { id: 'rect_parquet', cat: '원목마루', name: '빈티지 블록 파케이', ph: 'rectangular_parquet', sw: '#8a6332' },
   { id: 'wide_plank', cat: '원목마루', name: '와이드 플랭크 브라운', ph: 'wood_floor', sw: '#6e4a2c' },
@@ -49,6 +56,7 @@ export const FLOORS = [
   { id: 'sandstone', cat: '타일', name: '샌드스톤 대형 타일', ph: 'floor_tiles_04', sw: '#d9b98a' },
   { id: 'walnut', cat: '절차적', name: '아메리칸 월넛', gen: () => woodFloor({ base: [22, 34, 28], s: 19, darkness: 1.2 }), sw: '#5c3f2b' },
   { id: 'oak_greige', cat: '절차적', name: '그레이지 오크', gen: () => woodFloor({ base: [32, 14, 60], vary: 5, s: 12, darkness: 0.7 }), sw: '#a99a86' },
+  { id: 'cement', cat: '미마감', name: '시멘트 미장', ph: 'white_plaster_02', tint: '#a9a7a1', sw: '#a9a7a1' },
 ];
 
 // base: 실사 디테일 맵 · color: 벽지 색 · pattern: 무늬 벽지(색 맵은 절차적, 질감은 실사)
@@ -68,6 +76,7 @@ export const WALLS = [
   { id: 'felt_olive', cat: '흡음', name: '올리브 흡음 패브릭', base: 'hessian_230', color: '#5b6046', rough: 1 },
   { id: 'felt_charcoal', cat: '흡음', name: '차콜 흡음 패브릭', base: 'hessian_230', color: '#4a4744', rough: 1 },
   { id: 'felt_oat', cat: '흡음', name: '오트 흡음 패브릭', base: 'hessian_230', color: '#b9ab90', rough: 1 },
+  { id: 'gypsum', cat: '미마감', name: '석고보드·초배', base: 'beige_wall_001', color: '#e9e7e1', rough: 1 },
 ];
 
 // 문·걸레받이·몰딩 필름
@@ -118,14 +127,15 @@ export function applyFloor(mat, id) {
   if (f.gen) {
     const t = once('f:' + f.id, f.gen);
     for (const k of ['map', 'normalMap', 'roughnessMap']) { mat[k] = t[k]; setRepeat(t[k], t.size); }
-    mat.roughness = 1; mat.color.set('#ffffff'); mat.normalScale.set(0.6, 0.6);
+    mat.roughness = 1; mat.color.set('#ffffff'); mat.normalScale.setScalar(f.normal ?? 0.6);
     done(mat);
     return;
   }
   ph(f.ph).then((t) => {
     if (tk !== floorToken) return;
     Object.assign(mat, t);
-    mat.roughness = 1.15; mat.color.set('#ffffff'); mat.normalScale.set(1, 1);
+    mat.roughness = 1.15; mat.color.set(f.tint || '#ffffff'); if (f.tint) mat.color.multiplyScalar(DETAIL_GAIN);
+    mat.normalScale.setScalar(f.normal ?? 1);
     done(mat);
   });
 }
@@ -218,6 +228,9 @@ export function initShared() {
   M.applianceDark = new THREE.MeshStandardMaterial({ color: '#3c3d40', metalness: 0.4, roughness: 0.4 });
   M.pillar = new THREE.MeshStandardMaterial({ color: '#2b2a28', roughness: 0.9 });
   M.cap = new THREE.MeshStandardMaterial({ color: '#fbf8f2', roughness: 0.95 });
+  // 골격 보기: 벽 윗면 색으로 벽 종류를 구분
+  M.shellCap = Object.fromEntries(Object.entries({ str: '#262b28', part: '#a7aca4', new: '#c8432f', demo: '#d99a4e' }).map(([k, c]) => [k, new THREE.MeshStandardMaterial({ color: c, roughness: 0.95 })]));
+  M.cement = new THREE.MeshStandardMaterial({ color: '#b3b1ab', roughness: 1 });
   M.trim = new THREE.MeshStandardMaterial({ color: '#f6f2ea', roughness: 0.8 });
   M.downlight = new THREE.MeshStandardMaterial({ color: '#fff', emissive: '#ffe2bd', emissiveIntensity: 1 });
   M.led = new THREE.MeshStandardMaterial({ color: '#fff', emissive: '#ffdcae', emissiveIntensity: 1.4 });

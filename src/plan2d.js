@@ -107,7 +107,14 @@ export function drawPlan(cv, exp, items, opts = {}) {
     if (z.exp && exp[z.exp] && (labeled.has(room) || z.id === 'studioStrip')) continue;
     labeled.add(room);
     ctx.fillStyle = '#4a3b2c';
-    ctx.fillText(label, X((r[0] + r[2]) / 2), Y((r[1] + r[3]) / 2));
+    const lx = X((r[0] + r[2]) / 2), ly = Y((r[1] + r[3]) / 2);
+    ctx.fillText(label, lx, ly - (opts.areas ? 7 : 0));
+    if (opts.areas) {
+      // 골격 도면: 면적(벽 중심선 기준). 욕실·발코니는 구역별, 나머지는 방 전체
+      const same = ZONES.filter((q) => (room === 'balcony' || z.room === 'bath' ? q.id === z.id : zoneRoom(q, exp) === room));
+      const m2 = same.reduce((t, q) => t + q.rects.reduce((u, c) => u + (c[2] - c[0]) * (c[3] - c[1]) / 1e6, 0), 0);
+      ctx.save(); ctx.font = '11px system-ui, sans-serif'; ctx.fillStyle = '#7a6a58'; ctx.fillText(`${m2.toFixed(1)}㎡`, lx, ly + 8); ctx.restore();
+    }
   }
   // 치수
   ctx.font = '11px system-ui, sans-serif'; ctx.fillStyle = '#7a6a58';

@@ -6,6 +6,8 @@
 사이트: https://thegreatcjpark.github.io/home/
 
 ## 기능
+- **인테리어 / 골격** 전환. 골격은 가구·몰딩·조명기구 없이 벽·창·문만 보여 주고 벽 윗면 색으로 구조벽·칸막이·신설 벽을 구분합니다.
+  바닥(장판·마루·타일)·벽지·문 필름은 골격용으로 따로 저장되고, 인테리어 화면과 서로 복사할 수 있습니다.
 - **3D / 2D 도면** 전환. 도면에는 철거되는 벽(빨간 점선)·확장 후 새로 세우는 벽(빨간 실선)·가구 배치가 표시됩니다.
 - **발코니 확장 전·후** 비교와 구역별 체크(거실·주방·옷방·음악작업방 측면·녹음실 = 확장, 안방 = 비확장).
   확장 시 기존 창과 날개벽은 모두 철거됩니다.
@@ -21,7 +23,6 @@
 - **실사 제품 가구 모델**: [Amazon Berkeley Objects](https://amazon-berkeley-objects.s3.amazonaws.com/index.html)(ABO)의 실제 제품 3D 모델 27종
   (소파·킹 침대·라운지 체어·원형 커피테이블·월넛 콘솔·식탁·체어·서랍장·협탁·램프·러그·펜던트·거울·화장대 등).
   모델별로 '실사 제품 모델 / 단순 모델(색 변경 가능)'을 고를 수 있고, 로드에 실패하면 단순 모델로 표시됩니다.
-- **실사 렌더**: [three-gpu-pathtracer](https://github.com/gkjohnson/three-gpu-pathtracer)로 브라우저에서 경로 추적(Cycles와 같은 방식).
 - **내보내기**: PNG, GLB(Blender·Unity·Unreal에서 열기).
 
 ## 업체 전달용 PPT
@@ -46,4 +47,4 @@ npm run build      # → dist/ (index.html + models/)
 - 바닥·벽지 질감·무늬목·패브릭 텍스처와 창밖 HDRI 하늘: [Poly Haven](https://polyhaven.com) (CC0). 텍스처 제작:
   Dario Barresi, Charlotte Baglioni, Jenelle van Heerden, Sergej Majboroda, Dimitrios Savva, Rob Tuytel, Rico Cilliers, colormass;
   HDRI: Andreas Mischok(canary_wharf), Greg Zaal·Jarod Guest(kloppenheim_06_puresky). `textures/`는 WebP로 변환·축소했고 벽·패브릭은 무채색 디테일 맵으로 바꿨습니다.
-- 3D 엔진: three.js, three-gpu-pathtracer (MIT).
+- 3D 엔진: three.js (MIT).
